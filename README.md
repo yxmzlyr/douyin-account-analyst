@@ -174,26 +174,29 @@ curl -H "X-Api-Token: <你的 Token>" http://127.0.0.1:17890/api/overview
 
 **为什么必须固定**：老版本只能靠内置的这个地址找到新版本。换地址等于让所有老用户失联，所以这个常量不做随意更换（见 `electron/config.ts` 的 `UPDATE_FEED_DEFAULT`）。
 
-### 发版（首次需要你手动建一次仓库）
+### 发版（走 API，不用 git push）
 
-当前内置的更新源指向 `https://github.com/yxmzlyr/douyin-account-analyst`。实测：`api.github.com` 可访问，但本机 GitHub 集成的建仓权限被拒（`403 Resource not accessible by integration`），所以仓库只能由账号持有者建一次。
+这台机器访问 `github.com:443` 会被间歇性重置（git push 走的就是它），但 `api.github.com` 与 `uploads.github.com` 稳定可达。所以发布由 `scripts/publish-api.mjs` 走 API 完成，已经实测跑通。
 
-**第一次（只做一次）**
+```text
+# 1. 改 package.json 的 version，然后构建并打包到新目录
+npm run build
+npx electron-builder --win --config.directories.output=dist-app-<版本>
 
-1. 打开 https://github.com/new ，仓库名 `douyin-account-analyst`，选 **Public**（客户端匿名下载更新包，私有仓库拉不到），不要勾 README / .gitignore / license。
-2. 双击项目里的 `scripts/publish-to-github.cmd`。它会设置远程、把分支改成 `main` 并推送；首次会弹出 GitHub 登录窗口，登录你自己的账号即可。
-3. 打开 https://github.com/yxmzlyr/douyin-account-analyst/releases/new ，Tag 填 `v0.2.1`，把 `dist-app-0.2.1-final/` 下的四个文件拖进附件区：
-   - `AccountAnalyst-Setup-0.2.1.exe`（必需）
-   - `AccountAnalyst-Setup-0.2.1.exe.blockmap`（增量更新用，强烈建议）
-   - `AccountAnalyst-Portable-0.2.1.exe`（可选的免安装版）
-   - `latest.yml`（**必需**，客户端靠它判断有没有新版本）
-   然后点 Publish release。
+# 2. 推代码 + 发 Release（自动选最新的 dist-app-* 目录）
+set GH_TOKEN=<你的 token>
+npm run publish:api
+```
 
-**以后每次发版**
+Token 也可以放在 `.secrets/gh-token`（已 gitignore），之后连环境变量都不用设。
 
-改 `package.json` 的 `version` → `npm run build` → `npx electron-builder --win --config.directories.output=dist-app-<版本>` → 在 Releases 页新建一个 tag、把新产物拖上去。客户端启动 6 秒后自动发现并后台下载。
+发布器做三件事：
 
-> 装好 `gh` CLI 之后可以省掉拖文件这一步：设 `GH_TOKEN` 再跑 `npm run release`，构建、打包、建 Release、传附件一次完成。
+1. 逐个上传 blob → 建 tree → 带 parent 建 commit → 指向 `main`（保留历史）
+2. 创建/复用 `v<版本>` Release，补传缺失附件（已存在自动跳过）
+3. 打印更新源地址与可达状态
+
+**已验证的自动更新闭环**（2026-11-29 实测）：0.2.1 启动 6 秒后请求更新源 → `Found version 0.2.2` → 自动下载 118MB → sha512 校验通过 → 等待用户点「重启并安装」。差量下载会因为旧 blockmap 不在新 tag 下而回退为完整下载，这是 electron-updater 的正常兜底，不影响结果。
 
 > 仓库名或账号如果换了，必须同步改 `electron/config.ts` 的 `UPDATE_FEED_DEFAULT` 和 `electron-builder.yml` 的 `publish.url`。但老版本用户是用旧地址找更新的，换地址等于让他们失联，所以这个地址一经发布就不该再动。
 
