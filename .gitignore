@@ -10,3 +10,6 @@ dist-app*
 .DS_Store
 .workbuddy
 .secrets
+
+# 安装后的应用副本（NSIS 产物落到项目目录时自动忽略）
+AccountAnalyst/

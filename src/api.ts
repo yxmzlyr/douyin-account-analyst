@@ -1,6 +1,7 @@
 import type {
   AnalysisBundle,
   AppMeta,
+  BoundaryHit,
   Profile,
   DeepCheckResult,
   Finding,
@@ -44,7 +45,8 @@ export const api = {
   logout: () => call<{ ok: boolean }>('auth:logout'),
   sync: () => call<SyncResponse>('sync:run'),
   openCapture: () => call<{ ok: boolean }>('capture:open'),
-  textCheck: (text: string) => call<Finding[]>('compliance:text', text),
+  textCheck: (text: string) =>
+    call<{ findings: Finding[]; boundaries: BoundaryHit[] }>('compliance:text', text),
   deepCheck: (texts: { id: string; title: string; desc: string }[]) => call<DeepCheckResult>('ai:deep', { texts }),
   captures: () => call<RawCaptureView[]>('diag:captures'),
   runs: () => call<SyncRun[]>('diag:runs'),

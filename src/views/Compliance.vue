@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { DeepCheckResult, Finding, Severity } from '@shared/types'
+import type { BoundaryHit, DeepCheckResult, Finding, Severity } from '@shared/types'
 import { appState, notify } from '../composables/useApp'
 import { api } from '../api'
 import { SEVERITY_TAG } from '../utils/format'
@@ -13,6 +13,7 @@ const report = computed(() => appState.bundle?.compliance ?? null)
 const tier = ref<'all' | Severity>('all')
 const text = ref('')
 const textFindings = ref<Finding[]>([])
+const textBoundaries = ref<BoundaryHit[]>([])
 const checked = ref(false)
 const checking = ref(false)
 const deep = ref<DeepCheckResult | null>(null)
@@ -29,7 +30,9 @@ async function checkText(): Promise<void> {
   if (!text.value.trim()) return
   checking.value = true
   try {
-    textFindings.value = await api.textCheck(text.value)
+    const res = await api.textCheck(text.value)
+    textFindings.value = res.findings
+    textBoundaries.value = res.boundaries
     checked.value = true
   } finally {
     checking.value = false
@@ -81,6 +84,16 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
             <p class="t-tiny note">
               这个分数只说明文案没触发规则库，<b>不能解释播放量</b>。播放低多半是分发问题——到「诊断」看这条有没有被推出去。
             </p>
+            <div class="sources">
+              <p class="t-tiny sources-title">规则出处</p>
+              <div v-for="s in report.sources" :key="s.doc" class="source-row">
+                <span class="source-doc">{{ s.doc }}</span>
+                <span class="num source-count">{{ s.count }} 条</span>
+              </div>
+              <p class="t-tiny sources-foot">
+                平台只公开条文，不公开审核词表与判定阈值。所以这里做到"条文级可追溯"，不假装是官方词库。
+              </p>
+            </div>
           </div>
         </div>
       </Panel>
@@ -91,8 +104,10 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
           <button class="btn btn-primary btn-sm" :disabled="checking || !text.trim()" @click="checkText">
             {{ checking ? '检测中…' : '开始检测' }}
           </button>
-          <button class="btn btn-sm btn-ghost" :disabled="!text.trim()" @click="text = ''; textFindings = []; checked = false">清空</button>
-          <span class="t-tiny">规则库 32 条 · 含谐音与符号规避识别</span>
+          <button class="btn btn-sm btn-ghost" :disabled="!text.trim()" @click="text = ''; textFindings = []; textBoundaries = []; checked = false">清空</button>
+          <span class="t-tiny">
+            内容层 {{ report?.activeRuleCount ?? 0 }} 条 / 全库 {{ report?.ruleCount ?? 0 }} 条 · 含谐音与符号规避识别
+          </span>
         </div>
         <div v-if="checked" class="text-results">
           <p v-if="!textFindings.length" class="ok-line"><Icon name="check" :size="14" /> 未命中规则库，不等于平台不会判定。可以发布，但看 24 小时数据：推荐占比、2 秒跳出才是判决书。</p>
@@ -102,13 +117,29 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
               <span class="tag" :class="SEVERITY_TAG[f.severity]">{{ SEV_TEXT[f.severity] }}</span>
             </div>
             <p class="excerpt">“{{ f.excerpt }}”</p>
+            <p class="t-tiny basis">{{ f.basis }}</p>
             <p class="t-tiny rewrite">{{ f.rewrite }}</p>
+          </div>
+
+          <div v-if="textBoundaries.length" class="bounds">
+            <p class="bounds-title">
+              边界表述 {{ textBoundaries.length }} 处
+              <span class="t-tiny">字面会被机检扫到，语义上不构成违规 —— 列出是为了让你知道"为什么这次没判"</span>
+            </p>
+            <div v-for="(b, i) in textBoundaries" :key="i" class="bound">
+              <p class="bound-head"><span class="bound-word">“{{ b.word }}”</span><span class="t-tiny">{{ b.excerpt }}</span></p>
+              <p class="t-tiny bound-reason">{{ b.reason }}</p>
+              <p class="t-tiny bound-advice">{{ b.advice }}</p>
+            </div>
           </div>
         </div>
       </Panel>
     </div>
 
-    <Panel title="历史作品命中" :desc="`共 ${report.findings.length} 处，按严重度排序`">
+    <Panel
+      title="历史作品命中"
+      :desc="`共 ${report.findings.length} 处 · 内容层 ${report.activeRuleCount}/${report.ruleCount} 条规则生效`"
+    >
       <template #actions>
         <div class="seg">
           <button class="seg-btn" :class="{ on: tier === 'all' }" @click="tier = 'all'">全部</button>
@@ -178,7 +209,8 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
 
 .score-body {
   display: flex;
-  align-items: center;
+  /* 分数环顶对齐：右列加了规则出处后变高，居中会让环掉到卡片中间 */
+  align-items: flex-start;
   gap: 22px;
   height: 100%;
 }
@@ -272,6 +304,101 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
 
 .deep-title {
   margin-bottom: 2px;
+}
+
+.sources {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sources-title {
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.source-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.source-doc {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.source-count {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.sources-foot {
+  margin-top: 4px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.basis {
+  color: var(--muted);
+  line-height: 1.6;
+  margin-top: 2px;
+}
+
+.bounds {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bounds-title {
+  font-size: 12.5px;
+  color: var(--warn);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bounds-title .t-tiny {
+  color: var(--muted);
+}
+
+.bound {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bound-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.bound-word {
+  color: var(--warn);
+}
+
+.bound-reason,
+.bound-advice {
+  line-height: 1.65;
+}
+
+.bound-advice {
+  color: var(--ink-2);
 }
 
 .finding {

@@ -1,4 +1,4 @@
-import type { ComplianceRule } from '../types'
+import type { ComplianceRule, RuleScope, RuleSource } from '../types'
 
 /**
  * 隐性违规规则库
@@ -304,6 +304,46 @@ export const BUILTIN_RULES: ComplianceRule[] = [
     rewrite: '改成"适用场景不同"的对比，讲清各自适合谁。'
   }
 ]
+
+
+/**
+ * 规则的出处与适用范围。
+ *
+ * 平台公开的是"条文"（社区自律公约、行业规范、广告法），不公开"词表"与"阈值"——
+ * 词表是审核资产，且随舆情每天变动。所以这里给的是可追溯的条文出处，
+ * 而不是假装拿到了官方词库。查原文：抖音规则中心 / 国家法律法规数据库。
+ */
+const SOURCE_BY_CATEGORY: Record<string, RuleSource> = {
+  广告合规: {
+    doc: '《中华人民共和国广告法》',
+    note: '第九条 绝对化用语 · 第十七条 非医疗广告 · 第二十八条 虚假宣传',
+    url: 'https://flk.npc.gov.cn/'
+  },
+  站外导流: { doc: '《抖音社区自律公约》', note: '营销与导流行为章节（抖音规则中心可查原文）' },
+  诱导互动: { doc: '《抖音社区自律公约》', note: '互动行为规范：不得以利益诱导点赞、评论、关注' },
+  内容低俗: { doc: '《抖音社区自律公约》', note: '内容安全章节：低俗与软色情' },
+  不良导向: { doc: '《抖音社区自律公约》', note: '内容安全章节：不良价值观与危险行为' },
+  违禁品类: { doc: '《抖音社区自律公约》', note: '禁售限售与危险物品' },
+  违规工具: { doc: '《抖音社区自律公约》', note: '违规工具与作弊行为' },
+  版权: { doc: '《中华人民共和国著作权法》', note: '第二十四条 合理使用边界', url: 'https://flk.npc.gov.cn/' },
+  数据作弊: { doc: '《抖音社区自律公约》', note: '数据造假与刷量' },
+  信息安全: { doc: '《中华人民共和国个人信息保护法》', note: '个人信息展示与传播', url: 'https://flk.npc.gov.cn/' },
+  金融合规: { doc: '《抖音社区自律公约》', note: '金融内容需资质；另见《广告法》第二十五条' },
+  医疗健康: { doc: '《抖音社区医疗健康内容规范》', note: '需资质，不得涉及疗效承诺' },
+  教育培训: { doc: '《广告法》第二十四条', note: '不得对升学、通过考试作保证性承诺', url: 'https://flk.npc.gov.cn/' }
+}
+
+/** 行业层规则只对相应账号启用：给 3D 打印账号跑医疗规则，只会增加噪音 */
+const SCOPE_BY_CATEGORY: Record<string, RuleScope> = {
+  金融合规: 'industry',
+  医疗健康: 'industry',
+  教育培训: 'industry'
+}
+
+for (const rule of BUILTIN_RULES) {
+  rule.scope ??= SCOPE_BY_CATEGORY[rule.category] ?? 'content'
+  rule.source ??= SOURCE_BY_CATEGORY[rule.category] ?? { doc: '平台内容规范' }
+}
 
 /** 常见规避写法的归一化映射：谐音、拆字、符号间隔 */
 export const EVASION_MAP: [RegExp, string][] = [

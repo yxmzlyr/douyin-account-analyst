@@ -1,5 +1,16 @@
-import type { ComplianceReport, ComplianceRule, Finding, Severity, Video } from '../types'
+import type { BoundaryHit, ComplianceReport, ComplianceRule, Finding, RuleScope, Severity, Video } from '../types'
 import { BUILTIN_RULES, EVASION_MAP } from './library'
+
+/**
+ * 边界词：字面会被机检扫到，但语义上常常不构成违规。
+ * 单独输出成"边界表述"，是为了解释"为什么这次没判"，而不是把它当风险。
+ */
+const BOUNDARY_WORDS = ['最', '第一', '唯一', '顶级', '极致', '永久', '绝对', '全网', '国家级', '世界级', '万能', '冠军']
+
+export interface CheckOptions {
+  /** 默认只跑内容层；电商层与直播层未内置，避免用不上的规则制造噪音 */
+  scopes?: RuleScope[]
+}
 
 const DEDUCT: Record<Severity, number> = { high: 16, mid: 8, low: 3 }
 const ORDER: Record<Severity, number> = { high: 0, mid: 1, low: 2 }
@@ -88,8 +99,49 @@ function scanField(
   }
 }
 
-export function checkCompliance(videos: Video[], extraRules: ComplianceRule[] = []): ComplianceReport {
-  const rules = [...BUILTIN_RULES, ...extraRules]
+/** 边界表述：字面命中但不构成违规，给出"为什么不判"的解释 */
+function scanBoundaries(
+  video: Video,
+  field: string,
+  text: string,
+  findings: Finding[],
+  push: (b: BoundaryHit) => void
+): void {
+  if (!text) return
+  let taken = 0
+  for (const word of BOUNDARY_WORDS) {
+    let from = 0
+    while (taken < 3) {
+      const idx = text.indexOf(word, from)
+      if (idx < 0) break
+      from = idx + word.length
+      const excerpt = excerptOf(text, idx, word.length)
+      // 已经被绝对化规则判过的，不再重复列为边界
+      const covered = findings.some((f) => f.videoId === video.awemeId && f.field === field && f.excerpt.includes(word))
+      if (covered) continue
+      const after = text.slice(idx + word.length, idx + word.length + 4).trim()
+      push({
+        word,
+        excerpt,
+        field,
+        videoId: video.awemeId,
+        videoTitle: video.title || video.desc.slice(0, 18),
+        reason: `“${word}”后面接的是“${after || '（句末）'}”，属于对内容本身的主观评价，没有对商品性能、销量或效果作出绝对化承诺。绝对化判定要求“最/第一 + 形容词或名词”构成承诺（如“最好”“全网第一”），这里是另一种用法。`,
+        advice: `平台机检可能只按字匹配，若担心误伤，换成可验证的相对表述：把“${word}”改成“首先 / 其中一个 / 在我试过的几款里”。`
+      })
+      taken += 1
+    }
+  }
+}
+
+export function checkCompliance(
+  videos: Video[],
+  extraRules: ComplianceRule[] = [],
+  options: CheckOptions = {}
+): ComplianceReport {
+  const scopes: RuleScope[] = options.scopes?.length ? options.scopes : ['content']
+  const all = [...BUILTIN_RULES, ...extraRules]
+  const rules = all.filter((r) => scopes.includes(r.scope ?? 'content'))
   const findings: Finding[] = []
   const seen = new Set<string>()
   const push = (f: Finding) => {
@@ -104,6 +156,12 @@ export function checkCompliance(videos: Video[], extraRules: ComplianceRule[] = 
     scanField(v, '标题', v.title, rules, push)
     scanField(v, '文案', v.desc, rules, push)
     scanField(v, '话题', v.tags.join(' '), rules, push)
+  }
+  // 边界表述不参与扣分，只做解释
+  const boundaries: BoundaryHit[] = []
+  for (const v of target) {
+    scanBoundaries(v, '标题', v.title, findings, (b) => boundaries.push(b))
+    scanBoundaries(v, '文案', v.desc, findings, (b) => boundaries.push(b))
   }
 
   findings.sort((a, b) => ORDER[a.severity] - ORDER[b.severity] || Number(b.evasion) - Number(a.evasion))
@@ -121,11 +179,36 @@ export function checkCompliance(videos: Video[], extraRules: ComplianceRule[] = 
   const level: ComplianceReport['level'] = score >= 90 ? 'safe' : score >= 75 ? 'notice' : score >= 55 ? 'risk' : 'danger'
   const levelText = { safe: '低风险', notice: '需留意', risk: '中风险', danger: '高风险' }[level]
 
-  return { score, level, levelText, findings, checkedVideos: target.length, highCount, midCount, lowCount }
+  const sourceMap = new Map<string, { doc: string; count: number; note?: string }>()
+  for (const r of rules) {
+    const doc = r.source?.doc ?? '平台内容规范'
+    const cur = sourceMap.get(doc) ?? { doc, count: 0, note: r.source?.note }
+    cur.count += 1
+    sourceMap.set(doc, cur)
+  }
+
+  return {
+    score,
+    level,
+    levelText,
+    findings,
+    boundaries: boundaries.slice(0, 60),
+    checkedVideos: target.length,
+    highCount,
+    midCount,
+    lowCount,
+    ruleCount: all.length,
+    activeRuleCount: rules.length,
+    scopes,
+    sources: [...sourceMap.values()].sort((a, b) => b.count - a.count)
+  }
 }
 
 /** 单条文本即时检测（发布前自检用） */
-export function checkText(text: string, extraRules: ComplianceRule[] = []): Finding[] {
+export function checkText(
+  text: string,
+  extraRules: ComplianceRule[] = []
+): { findings: Finding[]; boundaries: BoundaryHit[] } {
   const fake: Video = {
     awemeId: 'adhoc',
     title: text.slice(0, 30),
@@ -151,6 +234,10 @@ export function checkText(text: string, extraRules: ComplianceRule[] = []): Find
     }
   }
   const out: Finding[] = []
-  scanField(fake, '文案', text, [...BUILTIN_RULES, ...extraRules], (f) => out.push(f))
-  return out
+  const active = [...BUILTIN_RULES, ...extraRules].filter((r) => (r.scope ?? 'content') === 'content')
+  scanField(fake, '文案', text, active, (f) => out.push(f))
+
+  const boundaries: BoundaryHit[] = []
+  scanBoundaries(fake, '文案', text, out, (b) => boundaries.push(b))
+  return { findings: out, boundaries }
 }

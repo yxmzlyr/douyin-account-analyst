@@ -195,11 +195,25 @@ export interface PositioningResult {
   advice: string[]
 }
 
+/** 规则适用范围：搬全平台规则会让"0 命中"失去意义，所以按层启用 */
+export type RuleScope = 'content' | 'commerce' | 'industry' | 'live'
+
+export interface RuleSource {
+  /** 文件名或规范名，这里是可追溯的"出处"，不是可执行条款 */
+  doc: string
+  /** 章节或条款说明 */
+  note?: string
+  /** 只在确实是官方入口时才给，避免编造链接 */
+  url?: string
+}
+
 export interface ComplianceRule {
   id: string
   name: string
   category: string
   severity: Severity
+  scope?: RuleScope
+  source?: RuleSource
   /** 字符串形式以便从外部 JSON 规则包加载 */
   patterns: string[]
   explain: string
@@ -222,15 +236,33 @@ export interface Finding {
   evasion: boolean
 }
 
+/** 边界表述：字面命中但语义不构成违规，单列出来解释"为什么这次没判" */
+export interface BoundaryHit {
+  word: string
+  excerpt: string
+  field: string
+  videoId: string
+  videoTitle: string
+  reason: string
+  advice: string
+}
+
 export interface ComplianceReport {
   score: number
   level: 'safe' | 'notice' | 'risk' | 'danger'
   levelText: string
   findings: Finding[]
+  boundaries: BoundaryHit[]
   checkedVideos: number
   highCount: number
   midCount: number
   lowCount: number
+  /** 规则库总量与本次启用的条数，用来解释"为什么不是全平台规则" */
+  ruleCount: number
+  activeRuleCount: number
+  scopes: RuleScope[]
+  /** 规则出处分布：让人看到依据来自哪份文件，而不是凭空一份词表 */
+  sources: { doc: string; count: number; note?: string }[]
 }
 
 export interface KnowledgeCard {

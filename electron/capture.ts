@@ -27,6 +27,28 @@ export async function captureAll(win: BrowserWindow, outDir: string): Promise<vo
     const image = await win.webContents.capturePage()
     fs.writeFileSync(path.join(outDir, `${String(i).padStart(2, '0')}-${name}.png`), image.toPNG())
 
+    // 合规页：填入一段真实文案并点检测，验证命中/边界表述的渲染
+    if (name === 'compliance') {
+      const demo = '这个3d打印的实验仪器透明观察窗零件，最值得说的是，一件里头安排了好几处结构。SLA一层层曝光，让树脂固化成整。窗口什么形状，跟着仪器内部空间走。里面的结构看得清不清，装上去对着光比一比就看得明白。这类结构你们平时怎么验证，评论区聊聊。'
+      await win.webContents.executeJavaScript(`(() => {
+        const ta = document.querySelector('textarea.ta')
+        if (!ta) return false
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set
+        setter.call(ta, ${JSON.stringify(demo)})
+        ta.dispatchEvent(new Event('input', { bubbles: true }))
+        return true
+      })()`)
+      await wait(400)
+      await win.webContents.executeJavaScript(`(() => {
+        const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('开始检测'))
+        btn?.click()
+        return Boolean(btn)
+      })()`)
+      await wait(900)
+      const shot = await win.webContents.capturePage()
+      fs.writeFileSync(path.join(outDir, '12-compliance-check.png'), shot.toPNG())
+    }
+
     // 概览页额外滚到底，验证底账（最近作品）区域
     if (name === 'dashboard') {
       // 内容区是 .content 这个内层容器在滚，不是 body
