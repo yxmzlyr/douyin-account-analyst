@@ -132,8 +132,22 @@ export interface Diagnosis {
   verify: string
 }
 
+/** 样本量置信度：播放量太少时，留存指标是噪音，不能拿来下结论 */
+export interface SampleQuality {
+  plays: number
+  level: 'ok' | 'weak' | 'insufficient'
+  label: string
+  note: string
+}
+
+export interface FunnelContext {
+  /** 账号同期播放中位数；用来判断"这条是不是根本没被推出去" */
+  medianPlay?: number
+}
+
 export interface FunnelReport {
   overall: 'healthy' | 'attention' | 'critical'
+  sample: SampleQuality
   stages: FunnelStage[]
   primary: Diagnosis
   secondary: Diagnosis | null
@@ -310,6 +324,8 @@ export interface AnalysisBundle {
   profile: Profile | null
   account: AccountInfo | null
   videos: Video[]
+  /** 账号播放中位数：界面用它判断"低播放"是不是分发问题 */
+  playMedian: number
   isDemo: boolean
   weight: WeightResult
   compliance: ComplianceReport

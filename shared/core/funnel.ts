@@ -1,9 +1,14 @@
-import type { Action, Diagnosis, FunnelReport, FunnelStage, VideoMetrics } from '../types'
-import { benchmarkFor, pct, rate } from './benchmarks'
+import type { Action, Diagnosis, FunnelContext, FunnelReport, FunnelStage, SampleQuality, VideoMetrics } from '../types'
+import { benchmarkFor, pct, rate, sampleQuality } from './benchmarks'
 
 /**
  * 前 5 秒漏斗：把"曝光 → 点击 → 2 秒留存 → 5 秒留存 → 完播"拆成四道闸门，
  * 用每一段相对基准的缺口找出真正的漏点，而不是笼统说"完播率低"。
+ *
+ * 两道前置判断，顺序不能反：
+ * 1. 分发端：播放量远低于账号基线时，先问"有没有被推出去"，而不是"留不留得住"。
+ * 2. 样本量：播放太少的留存率是噪音，不参与结论。
+ * 顺序反了，就会出现"21 播放、留存看着还行、于是判定内容健康"这种错误结论。
  */
 
 interface Gate {
@@ -111,7 +116,7 @@ const DIAGNOSIS: Record<string, (m: VideoMetrics) => Diagnosis> = {
   entry: () => ({
     stage: 'entry',
     headline: '各环节都健康，问题不在内容，在"入口"',
-    cause: '漏斗四道闸门都达标，说明内容本身没问题。播放量上不去，通常是入口问题：选题竞争度过高、账号标签还没收敛、发布时间错开了粉丝活跃段，或者新号还在冷启动池里。',
+    cause: '漏斗四道闸门都达标，说明这条内容本身没问题。播放量上不去，通常是入口问题：选题竞争度过高、账号标签还没收敛、发布时间错开了粉丝活跃段，或者新号还在冷启动池里。',
     actions: [
       { title: '抄结构不抄内容', detail: '找同赛道 7 天内起量的 10 条，只拆它的选题角度、开头结构、信息顺序，用你的素材重做一遍。', metric: '播放量' },
       { title: '对齐粉丝活跃时段发布', detail: '后台粉丝数据里有活跃时间分布，把发布卡在峰值前 30 分钟，让第一波流量吃到最活跃的人。', metric: '播放量' },
@@ -122,8 +127,64 @@ const DIAGNOSIS: Record<string, (m: VideoMetrics) => Diagnosis> = {
   })
 }
 
-export function analyzeFunnel(m: VideoMetrics): FunnelReport {
+/**
+ * 分发端诊断：播放量崩塌时，结论必须指向"有没有被推出去"。
+ * 这一段的证据在后台「流量来源」，不在留存曲线上——留存再好，没曝光也没用。
+ */
+function distributionDiagnosis(m: VideoMetrics, median: number): Diagnosis {
+  const ratio = median > 0 ? m.playCount / median : 0
+  const times = m.playCount > 0 ? (median / m.playCount).toFixed(1) : '∞'
+  return {
+    stage: 'distribution',
+    headline: `没被推出去：播放只有账号中位数的 ${(ratio * 100).toFixed(0)}%`,
+    cause: `这条 ${m.playCount} 次播放，同期账号中位数 ${Math.round(median)}，差了 ${times} 倍。抖音的分发是"初始池 → 达标才加推"：先推几百人，看完播、互动、负反馈再决定给不给下一档。播放低到这个程度，说明它连初始池都没走完，问题在"有没有被推"，不在"留不留得住"。留存和合规都解释不了这个数字。`,
+    actions: [
+      {
+        title: '先查流量来源，别急着改内容',
+        detail: '创作者中心 → 作品数据 → 这条的「流量来源」。推荐页占比个位数甚至为 0，就是分发端被卡住；此时改封面改开头都没用，先确认这条是不是仅自己可见、或被判低质。',
+        metric: '播放量'
+      },
+      {
+        title: '打断同质化：每 3 条换一次结构',
+        detail: '这个号连续多条都是"XX 内部结构怎么看 + 3D打印透明模型"同一句式、同一封面模板。平台对高度相似的连续作品会降低推荐优先级（判低质/重复），这是最常见的隐性压制。',
+        metric: '播放量'
+      },
+      {
+        title: '换封面与首帧，提高初始池点击率',
+        detail: '初始池只给几百次曝光，点击率决定能不能出池。同一内容做 3 版封面，24 小时后只留点击率最高的那版逻辑。',
+        metric: '封面点击率'
+      },
+      {
+        title: '卡在粉丝活跃段发布',
+        detail: '38 粉的账号，第一波流量主要来自粉丝和关注页。发在活跃时段之外，等于把初始池浪费掉——先看后台粉丝活跃时间，提前 30 分钟发。',
+        metric: '播放量'
+      }
+    ],
+    counterExample: '把同一条反复换封面重发三次，每次还是几十播放——那就不是封面问题，是这条选题或账号标签被压制，改内容比改封面有用。',
+    verify: '下一条发布 24 小时内播放回到中位数的 40% 以上，且「流量来源」里推荐页占比 >30%。'
+  }
+}
+
+/** 样本不足时不下内容层面的结论：这不是"没问题"，是"看不出来" */
+function sampleDiagnosis(m: VideoMetrics, sample: SampleQuality): Diagnosis {
+  const people = (r: number | null): string => (r === null ? '—' : `${Math.max(1, Math.round(sample.plays * r))} 人`)
+  return {
+    stage: 'sample',
+    headline: `样本太小：${sample.plays} 次播放判断不了内容好坏`,
+    cause: `这条只有 ${sample.plays} 次播放。2 秒跳出 ${pct(m.exit2s)} 只对应 ${people(m.exit2s)}，5 秒完播 ${pct(m.finish5s)} 只对应 ${people(m.finish5s)}。样本这么小，多走一个人或留下一个人，比例就会跳动十几个百分点，任何"留存好/留存差"的结论都不成立。先把播放量做起来，再谈内容优化。`,
+    actions: [
+      { title: '先解决分发，再谈留存', detail: '播放量没到 100 之前，留存优化无法验证。先按「分发端」的思路排查推荐来源与同质化问题。', metric: '播放量' },
+      { title: '等数据稳定再看这条', detail: '发布满 48 小时后再同步一次；如果播放仍然停在两位数，基本可以确认是分发受限。', metric: '播放量' },
+      { title: '拿样本充足的作品做诊断', detail: '在左侧选一条播放过千的作品，那批数据才足以支撑内容层面的结论。', metric: '完播率' }
+    ],
+    counterExample: '因为 20 播放的作品"5 秒完播 35%"就断定钩子不行，然后改开头——改完发现播放还是 20，因为问题从来不在开头。',
+    verify: '这条播放是否在 48 小时内突破 100；突破后再看留存才有意义。'
+  }
+}
+
+export function analyzeFunnel(m: VideoMetrics, ctx?: FunnelContext): FunnelReport {
   const gates = buildGates(m)
+  const sample = sampleQuality(m.playCount)
   const missing: string[] = []
   if (m.exit2s === null) missing.push('2 秒跳出率')
   if (m.finish5s === null) missing.push('5 秒完播率')
@@ -141,6 +202,21 @@ export function analyzeFunnel(m: VideoMetrics): FunnelReport {
     }
   })
 
+  const median = ctx?.medianPlay ?? 0
+
+  // ① 分发端优先：播放量远低于账号基线时，留存与合规都解释不了它
+  if (median >= 200 && m.playCount < median * 0.4) {
+    const ratio = m.playCount / median
+    return {
+      overall: ratio < 0.15 ? 'critical' : 'attention',
+      sample,
+      stages,
+      primary: distributionDiagnosis(m, median),
+      secondary: null,
+      missing
+    }
+  }
+
   const scored = gates
     .filter((g) => g.actual !== null)
     .map((g) => ({ gate: g, gap: shortfall(g) }))
@@ -149,11 +225,11 @@ export function analyzeFunnel(m: VideoMetrics): FunnelReport {
   const worst = scored[0]
   const second = scored[1]
 
-  // 一条留存数据都没有（比如今天刚发、后台次日才计算）时，
-  // 不能说"各环节都健康"——那会把"没有数据"包装成"没问题"。
+  // ② 一条留存数据都没有（比如今天刚发、后台次日才计算）
   if (!scored.length) {
     return {
       overall: 'attention',
+      sample,
       stages,
       primary: {
         stage: 'entry',
@@ -171,28 +247,36 @@ export function analyzeFunnel(m: VideoMetrics): FunnelReport {
     }
   }
 
-  if (!worst || worst.gap < 0.12) {
-    const d = DIAGNOSIS.entry(m)
+  // ③ 样本不足：数据有了，但不足以支撑内容层面的判断
+  if (sample.level === 'insufficient') {
     return {
-      overall: 'healthy',
+      overall: 'attention',
+      sample,
       stages,
-      primary: d,
+      primary: sampleDiagnosis(m, sample),
       secondary: null,
       missing
     }
+  }
+
+  if (!worst || worst.gap < 0.12) {
+    const d = DIAGNOSIS.entry(m)
+    return { overall: 'healthy', sample, stages, primary: d, secondary: null, missing }
   }
 
   const primary = DIAGNOSIS[worst.gate.key](m)
   const secondary = second && second.gap >= 0.12 ? DIAGNOSIS[second.gate.key](m) : null
   const overall: FunnelReport['overall'] = worst.gap >= 0.35 ? 'critical' : 'attention'
 
-  return { overall, stages, primary, secondary, missing }
+  return { overall, sample, stages, primary, secondary, missing }
 }
 
 /** 多作品汇总：找出这批视频最共性的漏点 */
 export function aggregateFunnel(videos: { metrics: VideoMetrics }[]): { gate: string; label: string; avgGap: number; count: number }[] {
   const acc = new Map<string, { label: string; sum: number; count: number }>()
   for (const v of videos) {
+    // 样本不足的作品不参与汇总：几个人的数据会把整批的均值带偏
+    if (sampleQuality(v.metrics.playCount).level === 'insufficient') continue
     for (const g of buildGates(v.metrics)) {
       if (g.actual === null) continue
       const cur = acc.get(g.key) ?? { label: g.label, sum: 0, count: 0 }

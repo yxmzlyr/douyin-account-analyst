@@ -22,13 +22,26 @@ function hasData(v: { metrics: { exit2s: number | null; finish5s: number | null;
 
 const fallback = computed(() => videos.value.find(hasData) ?? videos.value[0] ?? null)
 const current = computed(() => videos.value.find((v) => v.awemeId === selected.value) ?? fallback.value)
-const report = computed(() => (current.value ? analyzeFunnel(current.value.metrics) : null))
+const report = computed(() =>
+  current.value ? analyzeFunnel(current.value.metrics, { medianPlay: appState.bundle?.playMedian ?? 0 }) : null
+)
 const path = computed(() => (current.value ? retentionPath(current.value.metrics) : []))
 const cards = computed(() => (report.value ? cardsForMetric(report.value.primary.actions[0]?.metric ?? '2 秒跳出率', 3) : []))
 
 function pick(id: string): void {
   selected.value = id
 }
+
+/** 结论面板的副标题要跟着归因走，别在分发问题上说"流失明显" */
+const verdictDesc = computed(() => {
+  const stage = report.value?.primary.stage
+  if (stage === 'distribution') return '没被推出去，先查分发'
+  if (stage === 'sample') return '样本不足，先攒播放'
+  if (!report.value) return ''
+  if (report.value.overall === 'critical') return '流失明显，优先修这一段'
+  if (report.value.overall === 'attention') return '还有可优化空间'
+  return '整体健康'
+})
 </script>
 
 <template>
@@ -60,10 +73,18 @@ function pick(id: string): void {
       <Panel :padded="true">
         <div class="row-between head">
           <div class="col gap-1 grow">
-            <p class="t-tiny">{{ relDays(current.publishAt) }} · {{ duration(current.metrics.durationSec) }} · 播放 {{ num(current.metrics.playCount) }}</p>
+            <p class="t-tiny">
+              {{ relDays(current.publishAt) }} · {{ duration(current.metrics.durationSec) }} · 播放 {{ num(current.metrics.playCount) }}
+              <span v-if="appState.bundle?.playMedian"> · 账号中位数 {{ num(appState.bundle.playMedian) }}</span>
+            </p>
             <h2 class="v-title clamp-2">{{ current.title }}</h2>
           </div>
           <button class="btn btn-sm" @click="drawerId = current.awemeId">完整数据</button>
+        </div>
+
+        <div v-if="report.sample.level !== 'ok'" class="sample-warn" :data-level="report.sample.level">
+          <Icon name="alert" :size="14" />
+          <span><em>{{ report.sample.label }}</em>{{ report.sample.note }}</span>
         </div>
 
         <div class="path">
@@ -81,12 +102,15 @@ function pick(id: string): void {
       <div class="grid-2">
         <Panel title="四道闸门" desc="每一段与基准的差距">
           <FunnelBars :stages="report.stages" show-note />
+          <p v-if="report.sample.level === 'insufficient'" class="t-tiny missing">
+            样本不足时，上面的比例只当"有没有异常"的线索，不能当结论——多走一个人就会变。
+          </p>
           <p v-if="report.missing.length" class="t-tiny missing">
             未采集到：{{ report.missing.join('、') }}。可到「数据源」用深度采集，在软件里打开作品数据页即可自动补齐。
           </p>
         </Panel>
 
-        <Panel title="诊断结论" :desc="report.overall === 'critical' ? '流失明显，优先修这一段' : report.overall === 'attention' ? '还有可优化空间' : '整体健康'">
+        <Panel title="诊断结论" :desc="verdictDesc">
           <div class="verdict" :data-level="report.overall">
             <Icon :name="report.overall === 'healthy' ? 'check' : 'alert'" :size="15" />
             {{ report.primary.headline }}
@@ -297,6 +321,36 @@ function pick(id: string): void {
 
 .mt {
   margin-top: 12px;
+}
+
+.sample-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  border: 1px solid rgba(184, 122, 22, 0.22);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.sample-warn[data-level='insufficient'] {
+  background: var(--bad-soft);
+  border-color: rgba(207, 64, 64, 0.2);
+}
+
+.sample-warn em {
+  font-style: normal;
+  color: var(--ink);
+  margin-right: 6px;
+}
+
+.sample-warn :deep(svg) {
+  margin-top: 2px;
+  flex: none;
 }
 
 .verify-line {

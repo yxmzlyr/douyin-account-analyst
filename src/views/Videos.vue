@@ -109,6 +109,7 @@ const counts = computed(() => ({
             <span class="t-body title clamp-2">{{ v.title }}</span>
             <span class="row gap-2 meta">
               <span class="t-tiny">{{ relDays(v.publishAt) }}</span>
+              <span v-if="v.metrics.playCount < 100" class="tag tag-warn" title="播放太少，留存指标不能用于下结论">样本不足</span>
               <span v-for="t in v.tags.slice(0, 2)" :key="t" class="tag">#{{ t }}</span>
             </span>
           </span>

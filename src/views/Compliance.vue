@@ -78,6 +78,9 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
               </div>
             </div>
             <p class="t-tiny note">高风险项会直接压制推荐。优先改“导流、绝对化、医疗功效”三类。</p>
+            <p class="t-tiny note">
+              这个分数只说明文案没触发规则库，<b>不能解释播放量</b>。播放低多半是分发问题——到「诊断」看这条有没有被推出去。
+            </p>
           </div>
         </div>
       </Panel>
@@ -92,7 +95,7 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
           <span class="t-tiny">规则库 32 条 · 含谐音与符号规避识别</span>
         </div>
         <div v-if="checked" class="text-results">
-          <p v-if="!textFindings.length" class="ok-line"><Icon name="check" :size="14" /> 未命中已知规则，可以发布。仍建议人工看一遍语气与承诺。</p>
+          <p v-if="!textFindings.length" class="ok-line"><Icon name="check" :size="14" /> 未命中规则库，不等于平台不会判定。可以发布，但看 24 小时数据：推荐占比、2 秒跳出才是判决书。</p>
           <div v-for="(f, i) in textFindings" :key="i" class="finding">
             <div class="row-between">
               <span class="t-sub">{{ f.ruleName }}<span v-if="f.evasion" class="tag tag-bad evasion">规避写法</span></span>

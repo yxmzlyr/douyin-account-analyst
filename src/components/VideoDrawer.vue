@@ -72,7 +72,11 @@ onBeforeUnmount(() => {
             </div>
 
             <section class="block">
-              <p class="block-title">指标判读</p>
+              <div class="row-between">
+                <p class="block-title">指标判读</p>
+                <span v-if="detail.funnel.sample.level !== 'ok'" class="tag tag-warn">{{ detail.funnel.sample.label }}</span>
+              </div>
+              <p v-if="detail.funnel.sample.level !== 'ok'" class="sample-note">{{ detail.funnel.sample.note }}</p>
               <div v-if="noData" class="nodata">
                 <p class="t-sub">这条还没有留存指标</p>
                 <p class="t-tiny">抖音后台对当天发布的作品次日才计算 2 秒跳出与 5 秒完播。等一天再同步，或换一条已有数据的作品看。</p>
@@ -199,6 +203,16 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--muted);
   letter-spacing: 0.1em;
+}
+
+.sample-note {
+  margin: -2px 0 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--warn-soft);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .nodata {

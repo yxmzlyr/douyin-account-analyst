@@ -77,6 +77,17 @@ function avgOf(nums: number[]): number | null {
   return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null
 }
 
+/**
+ * 播放中位数：判断"这条是不是没被推出去"的基线。
+ * 用中位数而不是平均值——一条爆款会把平均值拉高，让所有正常作品都显得"低播放"。
+ */
+function medianPlayOf(videos: Video[]): number {
+  const plays = videos.map((v) => v.metrics.playCount).filter((n) => n > 0).sort((a, b) => a - b)
+  if (!plays.length) return 0
+  const mid = Math.floor(plays.length / 2)
+  return plays.length % 2 ? plays[mid] : Math.round((plays[mid - 1] + plays[mid]) / 2)
+}
+
 export function getBundle(force = false): AnalysisBundle {
   const profile = activeProfile()
   const settings = loadSettings()
@@ -102,8 +113,12 @@ export function getBundle(force = false): AnalysisBundle {
     complianceScore: compliance.score
   })
 
+  // 中位数只用样本充足的作品算：几十播放的新作会把基线拉塌，反而掩盖分发问题
+  const playMedian = medianPlayOf(videos.filter((v) => v.metrics.playCount >= 100))
+  const ctx = { medianPlay: playMedian }
+
   const focal = videos.find((v) => v.metrics.exit2s !== null && v.metrics.finish5s !== null) ?? videos[0] ?? null
-  const focalFunnel = focal ? analyzeFunnel(focal.metrics) : null
+  const focalFunnel = focal ? analyzeFunnel(focal.metrics, ctx) : null
 
   const advice = buildAdvice({
     videos: windowVideos.length ? windowVideos : videos,
@@ -128,7 +143,19 @@ export function getBundle(force = false): AnalysisBundle {
     trend: buildTrend(videos)
   }
 
-  const bundle: AnalysisBundle = { profile, account, videos, isDemo, weight, compliance, positioning, advice, focalFunnel, overview }
+  const bundle: AnalysisBundle = {
+    profile,
+    account,
+    videos,
+    playMedian,
+    isDemo,
+    weight,
+    compliance,
+    positioning,
+    advice,
+    focalFunnel,
+    overview
+  }
   cache = { key, bundle }
   return bundle
 }
@@ -137,9 +164,10 @@ export function getVideoDetail(profileId: string, awemeId: string): VideoDetail 
   const bundle = getBundle()
   const video = bundle.videos.find((v) => v.awemeId === awemeId) ?? null
   if (!video) return null
+  const ctx = { medianPlay: bundle.playMedian }
   return {
     video,
-    funnel: analyzeFunnel(video.metrics),
+    funnel: analyzeFunnel(video.metrics, ctx),
     findings: bundle.compliance.findings.filter((f) => f.videoId === awemeId)
   }
 }

@@ -1,4 +1,4 @@
-import type { Benchmark, Level, MetricVerdict, VideoMetrics } from '../types'
+import type { Benchmark, Level, MetricVerdict, SampleQuality, VideoMetrics } from '../types'
 
 /**
  * 指标基准线
@@ -92,6 +92,28 @@ export function benchmarkFor(durationSec: number): Benchmark {
   const hit = BUCKETS.find((b) => durationSec <= b.maxDuration) ?? BUCKETS[BUCKETS.length - 1]
   const { maxDuration: _max, ...rest } = hit
   return rest
+}
+
+/**
+ * 样本量分级。
+ * 留存类指标本质是比例，比例在小样本上会被单个观众放大：
+ * 21 次播放里多走 1 个人，2 秒跳出率就跳 4.8 个百分点。
+ * 所以 100 播放以下的留存只能当"有没有异常"的线索，不能当结论。
+ */
+export function sampleQuality(playCount: number): SampleQuality {
+  const plays = Math.max(0, Math.round(playCount))
+  if (plays >= 500) {
+    return { plays, level: 'ok', label: '样本充足', note: `播放 ${plays}，留存指标可以直接用于判断` }
+  }
+  if (plays >= 100) {
+    return { plays, level: 'weak', label: '样本偏少', note: `播放 ${plays}，留存波动较大，只作参考` }
+  }
+  return {
+    plays,
+    level: 'insufficient',
+    label: '样本不足',
+    note: `播放 ${plays}，1 个观众就能让留存率跳动好几个百分点，不能据此判断内容好坏`
+  }
 }
 
 export function pct(v: number | null, digits = 1): string {
