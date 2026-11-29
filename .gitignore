@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-electron
+release
+out
+dist-app*
+.old-release
+.capture
+*.log
+.DS_Store
+.workbuddy
+.secrets

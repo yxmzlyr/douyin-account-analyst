@@ -1,0 +1,407 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { appState } from '../composables/useApp'
+import { analyzeFunnel, retentionPath } from '@shared/core/funnel'
+import { cardsForMetric } from '@shared/knowledge/cards'
+import { pct, num, relDays, duration } from '../utils/format'
+import Panel from '../components/Panel.vue'
+import Icon from '../components/Icon.vue'
+import FunnelBars from '../components/FunnelBars.vue'
+import Empty from '../components/Empty.vue'
+import VideoDrawer from '../components/VideoDrawer.vue'
+
+const selected = ref<string>('')
+const drawerId = ref<string | null>(null)
+
+const videos = computed(() => appState.bundle?.videos ?? [])
+
+/** 有留存数据的作品才能诊断；默认落到第一条有数据的，避免一进来就是一张空表 */
+function hasData(v: { metrics: { exit2s: number | null; finish5s: number | null; finishRate: number | null } }): boolean {
+  return v.metrics.exit2s !== null || v.metrics.finish5s !== null || v.metrics.finishRate !== null
+}
+
+const fallback = computed(() => videos.value.find(hasData) ?? videos.value[0] ?? null)
+const current = computed(() => videos.value.find((v) => v.awemeId === selected.value) ?? fallback.value)
+const report = computed(() => (current.value ? analyzeFunnel(current.value.metrics) : null))
+const path = computed(() => (current.value ? retentionPath(current.value.metrics) : []))
+const cards = computed(() => (report.value ? cardsForMetric(report.value.primary.actions[0]?.metric ?? '2 秒跳出率', 3) : []))
+
+function pick(id: string): void {
+  selected.value = id
+}
+</script>
+
+<template>
+  <div class="diag-page">
+    <Panel class="picker" :padded="false">
+      <div class="picker-head">
+        <span class="t-sub">选择作品</span>
+        <span class="t-tiny">{{ videos.length }} 条</span>
+      </div>
+      <div class="picker-list scroll">
+        <button
+          v-for="v in videos.slice(0, 60)"
+          :key="v.awemeId"
+          class="pick-row"
+          :class="{ on: current?.awemeId === v.awemeId }"
+          @click="pick(v.awemeId)"
+        >
+          <span class="t-body truncate">{{ v.title }}</span>
+          <span class="row gap-1 meta">
+            <span class="t-tiny">{{ relDays(v.publishAt) }}</span>
+            <span class="t-tiny">·</span>
+            <span class="t-tiny" :class="{ bad: (v.metrics.exit2s ?? 0) > 0.5 }">跳出 {{ pct(v.metrics.exit2s, 0) }}</span>
+          </span>
+        </button>
+      </div>
+    </Panel>
+
+    <div v-if="current && report" class="detail col gap-4">
+      <Panel :padded="true">
+        <div class="row-between head">
+          <div class="col gap-1 grow">
+            <p class="t-tiny">{{ relDays(current.publishAt) }} · {{ duration(current.metrics.durationSec) }} · 播放 {{ num(current.metrics.playCount) }}</p>
+            <h2 class="v-title clamp-2">{{ current.title }}</h2>
+          </div>
+          <button class="btn btn-sm" @click="drawerId = current.awemeId">完整数据</button>
+        </div>
+
+        <div class="path">
+          <div v-for="(s, i) in path" :key="s.step" class="path-step">
+            <div class="path-box" :data-first="i === 0" :data-last="i === path.length - 1">
+              <span class="num path-num">{{ num(s.people) }}</span>
+              <span class="t-tiny">{{ s.step }}</span>
+            </div>
+            <Icon v-if="i < path.length - 1" name="chevron" :size="13" class="path-arrow" />
+          </div>
+        </div>
+        <p class="t-tiny path-note">按 1000 次曝光折算，方便看清每一道闸门损失了多少人。</p>
+      </Panel>
+
+      <div class="grid-2">
+        <Panel title="四道闸门" desc="每一段与基准的差距">
+          <FunnelBars :stages="report.stages" show-note />
+          <p v-if="report.missing.length" class="t-tiny missing">
+            未采集到：{{ report.missing.join('、') }}。可到「数据源」用深度采集，在软件里打开作品数据页即可自动补齐。
+          </p>
+        </Panel>
+
+        <Panel title="诊断结论" :desc="report.overall === 'critical' ? '流失明显，优先修这一段' : report.overall === 'attention' ? '还有可优化空间' : '整体健康'">
+          <div class="verdict" :data-level="report.overall">
+            <Icon :name="report.overall === 'healthy' ? 'check' : 'alert'" :size="15" />
+            {{ report.primary.headline }}
+          </div>
+          <p class="t-body cause">{{ report.primary.cause }}</p>
+          <div class="row wrap gap-2 mt">
+            <span class="tag tag-accent">主要动作：{{ report.primary.actions[0]?.metric }}</span>
+          </div>
+          <p class="verify-line"><Icon name="check" :size="14" /> 验收：{{ report.primary.verify }}</p>
+        </Panel>
+      </div>
+
+      <Panel title="按这个顺序改" desc="从最容易改、见效最快的一条开始">
+        <div class="acts">
+          <div v-for="(a, i) in report.primary.actions" :key="a.title" class="act">
+            <span class="act-idx num">{{ String(i + 1).padStart(2, '0') }}</span>
+            <div class="col gap-1">
+              <span class="act-title">{{ a.title }}</span>
+              <span class="t-sub act-detail">{{ a.detail }}</span>
+            </div>
+            <span class="tag">{{ a.metric }}</span>
+          </div>
+        </div>
+        <div class="counter">
+          <span class="t-tiny">反例</span>
+          <p class="t-sub">{{ report.primary.counterExample }}</p>
+        </div>
+      </Panel>
+
+      <div class="grid-2">
+        <Panel v-if="report.secondary" title="次要漏点" :desc="'第 2 顺位：' + report.secondary.stage">
+          <p class="t-body">{{ report.secondary.headline }}</p>
+          <p class="t-sub mt-2">{{ report.secondary.cause }}</p>
+          <ul class="mini-actions">
+            <li v-for="a in report.secondary.actions.slice(0, 2)" :key="a.title">{{ a.title }}</li>
+          </ul>
+        </Panel>
+
+        <Panel title="顺手学一手" desc="和你这条视频的问题直接相关">
+          <div class="cards">
+            <div v-for="c in cards" :key="c.id" class="kcard">
+              <p class="t-body">{{ c.title }}</p>
+              <p class="t-sub">{{ c.insight }}</p>
+              <p class="t-tiny">{{ c.action }}</p>
+            </div>
+          </div>
+        </Panel>
+      </div>
+    </div>
+
+    <Empty v-else icon="pulse" title="还没有可诊断的作品" desc="先连接账号并同步一次数据" />
+
+    <VideoDrawer :video-id="drawerId" @close="drawerId = null" />
+  </div>
+</template>
+
+<style scoped>
+.diag-page {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.picker {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 150px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.picker-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.pick-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  text-align: left;
+  transition: background 0.16s var(--ease);
+}
+
+.pick-row:hover {
+  background: var(--surface-2);
+}
+
+.pick-row.on {
+  background: var(--accent-soft);
+}
+
+.pick-row.on .t-body {
+  color: var(--accent-ink);
+}
+
+.meta {
+  align-items: center;
+}
+
+.bad {
+  color: var(--bad);
+}
+
+.detail {
+  min-width: 0;
+}
+
+.head {
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.v-title {
+  font-size: 16px;
+  line-height: 1.55;
+  margin-top: 2px;
+}
+
+.path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.path-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.path-box {
+  min-width: 92px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border: 1px solid transparent;
+}
+
+.path-box[data-last='true'] {
+  background: var(--accent-soft);
+  border-color: rgba(52, 87, 213, 0.14);
+}
+
+.path-num {
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.path-arrow {
+  color: var(--muted);
+}
+
+.path-note {
+  margin-top: 8px;
+  letter-spacing: 0;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--warn);
+  margin-bottom: 8px;
+}
+
+.verdict[data-level='healthy'] {
+  color: var(--good);
+}
+
+.verdict[data-level='critical'] {
+  color: var(--bad);
+}
+
+.cause {
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.mt {
+  margin-top: 12px;
+}
+
+.verify-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--good);
+  line-height: 1.65;
+}
+
+.verify-line :deep(svg) {
+  margin-top: 2px;
+}
+
+.mt-2 {
+  margin-top: 6px;
+}
+
+.missing {
+  margin-top: 10px;
+  color: var(--warn);
+  line-height: 1.6;
+}
+
+.acts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.act {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.act-idx {
+  font-size: 10.5px;
+  color: var(--muted);
+  padding-top: 2px;
+}
+
+.act-title {
+  font-size: 13.5px;
+}
+
+.act-detail {
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.counter {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--line-strong);
+  background: var(--surface-3);
+  border-radius: 0 9px 9px 0;
+}
+
+.counter .t-tiny {
+  display: block;
+  margin-bottom: 3px;
+}
+
+.mini-actions {
+  margin: 10px 0 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--sub);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kcard {
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+@media (max-width: 1200px) {
+  .diag-page {
+    grid-template-columns: 1fr;
+  }
+  .picker {
+    position: static;
+    max-height: 240px;
+  }
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

@@ -1,0 +1,166 @@
+import { DatabaseSync } from 'node:sqlite'
+import { dbPath } from './config'
+
+let db: DatabaseSync | null = null
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS profiles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL DEFAULT '',
+  avatar TEXT NOT NULL DEFAULT '',
+  uid TEXT NOT NULL DEFAULT '',
+  partition TEXT NOT NULL DEFAULT '',
+  follower_count INTEGER NOT NULL DEFAULT 0,
+  following_count INTEGER NOT NULL DEFAULT 0,
+  total_like INTEGER NOT NULL DEFAULT 0,
+  signature TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL DEFAULT 0,
+  last_sync_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS videos (
+  aweme_id TEXT PRIMARY KEY,
+  profile_id TEXT NOT NULL DEFAULT 'main',
+  title TEXT NOT NULL DEFAULT '',
+  desc_text TEXT NOT NULL DEFAULT '',
+  cover TEXT NOT NULL DEFAULT '',
+  tags TEXT NOT NULL DEFAULT '[]',
+  publish_at INTEGER NOT NULL DEFAULT 0,
+  duration_sec REAL NOT NULL DEFAULT 0,
+  source TEXT NOT NULL DEFAULT 'harvest',
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_videos_publish ON videos(publish_at DESC);
+
+CREATE TABLE IF NOT EXISTS metrics (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  aweme_id TEXT NOT NULL,
+  captured_at INTEGER NOT NULL,
+  data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_metrics_aweme ON metrics(aweme_id, captured_at DESC);
+
+CREATE TABLE IF NOT EXISTS sync_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id TEXT NOT NULL DEFAULT 'main',
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  status TEXT NOT NULL DEFAULT 'running',
+  videos_found INTEGER NOT NULL DEFAULT 0,
+  captures INTEGER NOT NULL DEFAULT 0,
+  message TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS raw_captures (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  url TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  status INTEGER NOT NULL DEFAULT 0,
+  body TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_raw_at ON raw_captures(at DESC);
+
+CREATE TABLE IF NOT EXISTS follower_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id TEXT NOT NULL DEFAULT 'main',
+  at INTEGER NOT NULL,
+  follower_count INTEGER NOT NULL
+);
+`
+
+function hasColumn(database: DatabaseSync, table: string, column: string): boolean {
+  const rows = database.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[]
+  return rows.some((r) => r.name === column)
+}
+
+/** v0.1 → v0.2：单账号升级为多账号。旧数据归到 main，登录分区沿用，不丢登录态 */
+function migrate(database: DatabaseSync): void {
+  if (!hasColumn(database, 'videos', 'profile_id')) {
+    database.exec("ALTER TABLE videos ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'main'")
+  }
+  if (!hasColumn(database, 'sync_runs', 'profile_id')) {
+    database.exec("ALTER TABLE sync_runs ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'main'")
+  }
+  if (!hasColumn(database, 'follower_history', 'profile_id')) {
+    database.exec("ALTER TABLE follower_history ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'main'")
+  }
+
+  const count = database.prepare('SELECT COUNT(*) AS c FROM profiles').get() as { c: number }
+  if (count.c > 0) return
+
+  let legacy:
+    | {
+        nickname: string
+        avatar: string
+        uid: string
+        follower_count: number
+        following_count: number
+        total_like: number
+        signature: string
+        updated_at: number
+      }
+    | undefined
+  try {
+    // v0.1 的单账号表；全新安装不存在，取不到就走默认值
+    legacy = database.prepare('SELECT * FROM account WHERE id = 1').get() as typeof legacy
+  } catch {
+    legacy = undefined
+  }
+
+  const now = Date.now()
+  database
+    .prepare(
+      `INSERT INTO profiles (id, name, avatar, uid, partition, follower_count, following_count, total_like, signature, created_at, updated_at, last_sync_at)
+       VALUES ('main', ?, ?, ?, 'persist:douyin', ?, ?, ?, ?, ?, ?, 0)`
+    )
+    .run(
+      legacy?.nickname || '我的账号',
+      legacy?.avatar ?? '',
+      legacy?.uid ?? '',
+      legacy?.follower_count ?? 0,
+      legacy?.following_count ?? 0,
+      legacy?.total_like ?? 0,
+      legacy?.signature ?? '',
+      now,
+      legacy?.updated_at ?? now
+    )
+}
+
+export function initDb(): void {
+  db = new DatabaseSync(dbPath())
+  db.exec('PRAGMA journal_mode = WAL;')
+  db.exec(SCHEMA)
+  migrate(db)
+  // 上次被强杀/断电留下的"运行中"记录，收尾成中断，避免界面上永远转圈
+  db.prepare("UPDATE sync_runs SET status = 'failed', finished_at = ?, message = '上次同步被中断' WHERE status = 'running'").run(
+    Date.now()
+  )
+}
+
+export function getDb(): DatabaseSync {
+  if (!db) throw new Error('数据库未初始化')
+  return db
+}
+
+export function closeDb(): void {
+  try {
+    db?.close()
+  } catch {
+    /* 忽略关闭异常 */
+  }
+  db = null
+}
+
+export function pruneRawCaptures(keep = 120): void {
+  try {
+    getDb()
+      .prepare('DELETE FROM raw_captures WHERE id NOT IN (SELECT id FROM raw_captures ORDER BY id DESC LIMIT ?)')
+      .run(keep)
+  } catch {
+    /* 清理失败可忽略 */
+  }
+}

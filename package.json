@@ -1,0 +1,36 @@
+{
+  "name": "douyin-account-analyst",
+  "version": "0.2.2",
+  "private": true,
+  "description": "抖音账号分析工作台：视频数据、账号权重、定位诊断、隐性违规检测与优化建议",
+  "author": {
+    "name": "Account Analyst Studio",
+    "email": "dev@account-analyst.local"
+  },
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "build:main": "node scripts/build-main.mjs",
+    "build:renderer": "vite build",
+    "build": "npm run build:main && npm run build:renderer",
+    "start": "npm run build && electron .",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "dist": "npm run build && electron-builder --win",
+    "release": "npm run build && electron-builder --win --publish always",
+    "dist:dir": "npm run build && electron-builder --win --dir",
+    "publish:api": "node scripts/publish-api.mjs"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "vue": "^3.5.46",
+    "vue-router": "^4.6.3"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.11",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0",
+    "vue-tsc": "^3.1.4"
+  }
+}

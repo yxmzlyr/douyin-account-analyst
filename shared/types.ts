@@ -1,0 +1,350 @@
+/** 全局领域类型：主进程、渲染进程、分析引擎共用 */
+
+export type SourceKind = 'demo' | 'harvest' | 'manual'
+export type Level = 'good' | 'ok' | 'warn' | 'bad' | 'unknown'
+export type Severity = 'high' | 'mid' | 'low'
+
+export interface VideoMetrics {
+  playCount: number
+  likeCount: number
+  commentCount: number
+  shareCount: number
+  collectCount: number
+  /** 视频时长（秒） */
+  durationSec: number
+  /** 2 秒跳出率 0-1，null 表示未采集到 */
+  exit2s: number | null
+  /** 5 秒完播率 0-1 */
+  finish5s: number | null
+  /** 整体完播率 0-1 */
+  finishRate: number | null
+  /** 封面点击率 0-1 */
+  coverCtr: number | null
+  /** 平均播放时长（秒） */
+  avgPlaySec: number | null
+  /** 播放完成度曲线（0-1 序列，可选） */
+  retention: number[] | null
+}
+
+export interface Video {
+  awemeId: string
+  title: string
+  desc: string
+  cover: string
+  tags: string[]
+  publishAt: number
+  capturedAt: number
+  source: SourceKind
+  metrics: VideoMetrics
+}
+
+export interface AccountInfo {
+  nickname: string
+  avatar: string
+  uid: string
+  followerCount: number
+  followingCount: number
+  totalLike: number
+  signature: string
+  updatedAt: number
+}
+
+/** 一个账号 = 一份独立登录分区 + 一份独立数据 */
+export interface Profile {
+  id: string
+  name: string
+  avatar: string
+  uid: string
+  partition: string
+  followerCount: number
+  followingCount: number
+  totalLike: number
+  signature: string
+  createdAt: number
+  updatedAt: number
+  lastSyncAt: number
+  loggedIn: boolean
+  videoCount: number
+}
+
+export interface Snapshot {
+  at: number
+  source: SourceKind
+  account: AccountInfo
+  videos: Video[]
+}
+
+export interface SyncRun {
+  id: number
+  startedAt: number
+  finishedAt: number | null
+  status: 'running' | 'ok' | 'failed' | 'partial'
+  videosFound: number
+  captures: number
+  message: string
+}
+
+export interface MetricVerdict {
+  key: string
+  label: string
+  value: number | null
+  display: string
+  level: Level
+  benchmark: string
+  hint: string
+}
+
+export interface Benchmark {
+  bucketLabel: string
+  finishBaseline: number
+  finishGood: number
+  exit2sExcellent: number
+  exit2sHealthy: number
+  exit2sDanger: number
+  finish5sGood: number
+  finish5sHealthy: number
+  finish5sWeak: number
+  ctrLow: number
+  ctrHealthy: number
+  ctrGood: number
+}
+
+export interface Action {
+  title: string
+  detail: string
+  metric: string
+}
+
+export interface FunnelStage {
+  key: string
+  label: string
+  rate: number | null
+  drop: number | null
+  note: string
+}
+
+export interface Diagnosis {
+  stage: string
+  headline: string
+  cause: string
+  actions: Action[]
+  counterExample: string
+  verify: string
+}
+
+export interface FunnelReport {
+  overall: 'healthy' | 'attention' | 'critical'
+  stages: FunnelStage[]
+  primary: Diagnosis
+  secondary: Diagnosis | null
+  missing: string[]
+}
+
+export interface WeightDimension {
+  key: string
+  label: string
+  score: number
+  max: number
+  evidence: string
+  advice: string
+}
+
+export interface WeightResult {
+  total: number
+  grade: 'S' | 'A' | 'B' | 'C' | 'D'
+  dimensions: WeightDimension[]
+  summary: string
+  roadmap: string[]
+}
+
+export interface TermStat {
+  term: string
+  count: number
+  share: number
+}
+
+export interface DriftItem {
+  term: string
+  recent: number
+  before: number
+  direction: 'up' | 'down' | 'new' | 'gone'
+}
+
+export interface PositioningResult {
+  verticality: number
+  consistency: number
+  mainTrack: string
+  tags: TermStat[]
+  drift: DriftItem[]
+  headline: string
+  audience: string
+  advice: string[]
+}
+
+export interface ComplianceRule {
+  id: string
+  name: string
+  category: string
+  severity: Severity
+  /** 字符串形式以便从外部 JSON 规则包加载 */
+  patterns: string[]
+  explain: string
+  basis: string
+  rewrite: string
+}
+
+export interface Finding {
+  ruleId: string
+  ruleName: string
+  category: string
+  severity: Severity
+  videoId: string
+  videoTitle: string
+  field: string
+  excerpt: string
+  explain: string
+  basis: string
+  rewrite: string
+  evasion: boolean
+}
+
+export interface ComplianceReport {
+  score: number
+  level: 'safe' | 'notice' | 'risk' | 'danger'
+  levelText: string
+  findings: Finding[]
+  checkedVideos: number
+  highCount: number
+  midCount: number
+  lowCount: number
+}
+
+export interface KnowledgeCard {
+  id: string
+  group: string
+  title: string
+  insight: string
+  detail: string
+  action: string
+  metric: string
+  tags: string[]
+}
+
+export interface AdviceItem {
+  id: string
+  priority: number
+  title: string
+  why: string
+  how: string
+  metric: string
+  source: 'funnel' | 'weight' | 'compliance' | 'positioning' | 'cadence'
+}
+
+export interface AiSettings {
+  enabled: boolean
+  baseUrl: string
+  model: string
+  hasKey: boolean
+}
+
+export interface Settings {
+  updateFeed: string
+  autoCheckUpdate: boolean
+  autoSyncOnLaunch: boolean
+  syncIntervalHours: number
+  demoMode: boolean
+  apiPort: number
+  apiToken: string
+  ai: AiSettings
+  lastSyncAt: number
+  lastUpdateCheck: number
+  captureDepth: number
+  activeProfileId: string
+}
+
+export interface FieldMapEntry {
+  metric: string
+  keys: string[]
+}
+
+export interface HarvestCapture {
+  url: string
+  at: number
+  status: number
+  body: string
+}
+
+export interface HarvestSummary {
+  captures: number
+  recognizedVideos: number
+  recognizedAccount: boolean
+  urls: string[]
+}
+
+export interface AppOverview {
+  account: AccountInfo | null
+  totalVideos: number
+  lastSyncAt: number
+  todayPlay: number
+  avgFinish: number | null
+  avgExit2s: number | null
+  weight: WeightResult | null
+  funnel: FunnelReport | null
+  compliance: ComplianceReport | null
+  advice: AdviceItem[]
+  trend: { date: string; play: number; finish: number | null }[]
+}
+
+export interface DeepCheckRequest {
+  texts: { id: string; title: string; desc: string }[]
+}
+
+export interface DeepCheckResult {
+  ok: boolean
+  message: string
+  items: { id: string; severity: Severity; issue: string; rewrite: string }[]
+}
+
+/** 渲染层一次取回的全部分析结果 */
+export interface AnalysisBundle {
+  profile: Profile | null
+  account: AccountInfo | null
+  videos: Video[]
+  isDemo: boolean
+  weight: WeightResult
+  compliance: ComplianceReport
+  positioning: PositioningResult
+  advice: AdviceItem[]
+  focalFunnel: FunnelReport | null
+  overview: AppOverview
+}
+
+export interface VideoDetail {
+  video: Video
+  funnel: FunnelReport
+  findings: Finding[]
+}
+
+export interface AppMeta {
+  version: string
+  activeProfileId: string
+  profiles: Profile[]
+  dataDir: string
+  dbPath: string
+  logPath: string
+  apiPort: number
+  apiToken: string
+  updateFeed: string
+  isPackaged: boolean
+  loggedIn: boolean
+  settings: Settings
+  update: { status: string; message: string; percent?: number; version?: string }
+}
+
+export interface RawCaptureView {
+  url: string
+  at: number
+  status: number
+  size: number
+  preview: string
+}

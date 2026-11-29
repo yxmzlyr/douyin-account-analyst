@@ -1,0 +1,224 @@
+#!/usr/bin/env node
+/**
+ * 不开 git、只走 api.github.com 的发布器。
+ *
+ * 为什么需要它：这台机器访问 github.com:443 会被间歇性重置（git push 走的就是这个地址），
+ * 但 api.github.com 与 uploads.github.com 稳定可达。所以推送与发版都改走 API。
+ *
+ * 用法：
+ *   node scripts/publish-api.mjs code     只推代码
+ *   node scripts/publish-api.mjs release  只发 Release（含安装包）
+ *   node scripts/publish-api.mjs all      两条都做
+ *
+ * Token 读取顺序：环境变量 GH_TOKEN → .secrets/gh-token 文件
+ */
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const OWNER = 'yxmzlyr'
+const REPO = 'douyin-account-analyst'
+const UPLOAD_HOST = 'https://uploads.github.com'
+
+function readToken() {
+  if (process.env.GH_TOKEN) return process.env.GH_TOKEN.trim()
+  const file = path.join(ROOT, '.secrets', 'gh-token')
+  if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8').trim()
+  throw new Error('缺少 GH_TOKEN：请设置环境变量，或把 token 写入 .secrets/gh-token')
+}
+
+const TOKEN = readToken()
+
+async function api(method, apiPath, body, { raw = false, absolute = false } = {}) {
+  const url = absolute ? apiPath : `https://api.github.com${apiPath}`
+  const res = await fetch(url, {
+    method,
+    headers: {
+      authorization: `Bearer ${TOKEN}`,
+      accept: raw ? 'application/vnd.github+json' : 'application/vnd.github+json',
+      'x-github-api-version': '2022-11-28',
+      'user-agent': 'account-analyst-publisher',
+      ...(body ? { 'content-type': 'application/json' } : {})
+    },
+    body: body ? JSON.stringify(body) : undefined
+  })
+  const text = await res.text()
+  let data = null
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = text
+  }
+  if (!res.ok) {
+    const msg = data?.message ?? text.slice(0, 200)
+    throw new Error(`${method} ${apiPath} → ${res.status} ${msg}`)
+  }
+  return data
+}
+
+function trackedFiles() {
+  const out = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'buffer' })
+  return out
+    .toString('utf8')
+    .split('\u0000')
+    .filter(Boolean)
+}
+
+/**
+ * 空仓库的坑：Git Data API 的 blobs 在没有任何提交的仓库上会返回 409。
+ * 解法是先用 Contents API 落一个文件，把 main 建出来，再走完整树覆盖。
+ */
+async function ensureInitialized() {
+  try {
+    await api('GET', `/repos/${OWNER}/${REPO}/git/ref/heads/main`)
+    return
+  } catch {
+    /* 还没分支，继续初始化 */
+  }
+  console.log('  · 仓库为空，先建一个占位提交把 main 立起来')
+  await api('PUT', `/repos/${OWNER}/${REPO}/contents/.seed`, {
+    message: 'chore: 初始化仓库',
+    content: Buffer.from('seed\n').toString('base64')
+  })
+}
+
+async function publishCode() {
+  const files = trackedFiles()
+  console.log(`[1/4] 读取 ${files.length} 个文件…`)
+  await ensureInitialized()
+
+  console.log('[2/4] 上传 blob（逐个内容寻址）…')
+  const tree = []
+  for (const rel of files) {
+    const abs = path.join(ROOT, rel)
+    const buf = fs.readFileSync(abs)
+    const blob = await api('POST', `/repos/${OWNER}/${REPO}/git/blobs`, {
+      content: buf.toString('base64'),
+      encoding: 'base64'
+    })
+    tree.push({ path: rel.split(path.sep).join('/'), mode: '100644', type: 'blob', sha: blob.sha })
+  }
+
+  console.log('[3/4] 建 tree 与 commit…')
+  const newTree = await api('POST', `/repos/${OWNER}/${REPO}/git/trees`, { tree })
+  const message = execFileSync('git', ['log', '-1', '--pretty=%B'], { cwd: ROOT, encoding: 'utf8' }).trim()
+  const commit = await api('POST', `/repos/${OWNER}/${REPO}/git/commits`, {
+    message: message || 'chore: 同步源码',
+    tree: newTree.sha,
+    parents: []
+  })
+
+  console.log('[4/4] 指向 main…')
+  try {
+    await api('POST', `/repos/${OWNER}/${REPO}/git/refs`, { ref: 'refs/heads/main', sha: commit.sha })
+  } catch (err) {
+    if (!/already exists|422/i.test(String(err.message))) throw err
+    await api('PATCH', `/repos/${OWNER}/${REPO}/git/refs/heads/main`, { sha: commit.sha, force: true })
+  }
+  console.log(`✅ 代码已推送：https://github.com/${OWNER}/${REPO}/commit/${commit.sha}`)
+  return commit.sha
+}
+
+function pickDistDir() {
+  if (process.env.DIST_DIR) return path.join(ROOT, process.env.DIST_DIR)
+  const dirs = fs
+    .readdirSync(ROOT)
+    .filter((d) => /^dist-app-.+/.test(d) && fs.existsSync(path.join(ROOT, d, 'latest.yml')))
+    .map((d) => ({ d, mtime: fs.statSync(path.join(ROOT, d, 'latest.yml')).mtimeMs }))
+    .sort((a, b) => b.mtime - a.mtime)
+  if (!dirs.length) throw new Error('没有找到任何含 latest.yml 的 dist-app-* 目录')
+  return path.join(ROOT, dirs[0].d)
+}
+
+function readLatestYml() {
+  const dir = pickDistDir()
+  const yml = path.join(dir, 'latest.yml')
+  if (!fs.existsSync(yml)) throw new Error('找不到 dist-app-0.2.1-final/latest.yml，请先打包')
+  const version = /^version:\s*(.+)$/m.exec(fs.readFileSync(yml, 'utf8'))?.[1]?.trim()
+  const assets = fs
+    .readdirSync(dir)
+    .filter((f) => /\.(exe|blockmap|yml)$/.test(f))
+    .map((f) => path.join(dir, f))
+  return { version, assets }
+}
+
+async function publishRelease() {
+  const { version, assets } = readLatestYml()
+  const tag = `v${version}`
+  console.log(`[1/3] 准备 Release ${tag}，附件 ${assets.length} 个…`)
+
+  let release = null
+  try {
+    release = await api('GET', `/repos/${OWNER}/${REPO}/releases/tags/${tag}`)
+  } catch {
+    release = null
+  }
+  if (!release) {
+    release = await api('POST', `/repos/${OWNER}/${REPO}/releases`, {
+      tag_name: tag,
+      name: `账号分析工作台 ${version}`,
+      body: [
+        '## 本次更新',
+        '',
+        '- 修复登录判定：只认 sessionid 系列 cookie，登录窗不再在扫码前自动关闭',
+        '- 同步补齐深度指标：2 秒跳出 / 5 秒完播 / 平均播放秒，一次同步 5–8 秒',
+        '- 多账号独立分区，切换不必重启',
+        '- 遇到登录失效立刻提示，不再空跑三页',
+        '',
+        '安装包下载后直接覆盖安装，本机数据与登录态自动保留。'
+      ].join('\n'),
+      draft: false,
+      prerelease: false
+    })
+    console.log(`  ✓ 已创建 Release ${tag}`)
+  } else {
+    console.log(`  · Release ${tag} 已存在，改为补传附件`)
+  }
+
+  console.log('[2/3] 上传附件…')
+  const existing = new Set((release.assets ?? []).map((a) => a.name))
+  for (const file of assets) {
+    const name = path.basename(file)
+    if (existing.has(name)) {
+      console.log(`  · 跳过 ${name}（已存在）`)
+      continue
+    }
+    const buf = fs.readFileSync(file)
+    const res = await fetch(
+      `${UPLOAD_HOST}/repos/${OWNER}/${REPO}/releases/${release.id}/assets?name=${encodeURIComponent(name)}`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${TOKEN}`,
+          'content-type': 'application/octet-stream',
+          'content-length': String(buf.length),
+          'user-agent': 'account-analyst-publisher'
+        },
+        body: buf
+      }
+    )
+    if (!res.ok) {
+      const text = await res.text()
+      throw new Error(`上传 ${name} 失败：${res.status} ${text.slice(0, 160)}`)
+    }
+    console.log(`  ✓ ${name}（${(buf.length / 1048576).toFixed(1)} MB）`)
+  }
+
+  console.log('[3/3] 校验更新源…')
+  const feed = `https://github.com/${OWNER}/${REPO}/releases/latest/download/latest.yml`
+  const check = await fetch(feed, { redirect: 'follow' }).catch(() => null)
+  console.log(`  ${feed} → ${check ? check.status : '不可达'}`)
+  console.log(`✅ 发布完成：https://github.com/${OWNER}/${REPO}/releases/tag/${tag}`)
+}
+
+const mode = process.argv[2] ?? 'all'
+try {
+  if (mode === 'code' || mode === 'all') await publishCode()
+  if (mode === 'release' || mode === 'all') await publishRelease()
+} catch (err) {
+  console.error(`❌ ${err instanceof Error ? err.message : String(err)}`)
+  process.exit(1)
+}
