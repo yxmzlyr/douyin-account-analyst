@@ -17,7 +17,8 @@
     "dist": "npm run build && electron-builder --win",
     "release": "npm run build && electron-builder --win --publish always",
     "dist:dir": "npm run build && electron-builder --win --dir",
-    "publish:api": "node scripts/publish-api.mjs"
+    "publish:api": "node scripts/publish-api.mjs",
+    "publish:check": "node scripts/publish-api.mjs token"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",

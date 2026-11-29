@@ -196,6 +196,29 @@ Token 也可以放在 `.secrets/gh-token`（已 gitignore），之后连环境�
 2. 创建/复用 `v<版本>` Release，补传缺失附件（已存在自动跳过）
 3. 打印更新源地址与可达状态
 
+### Token 到期了怎么办
+
+`npm run publish:check` 会直接告诉你账号、权限、到期时间和剩余天数（GitHub 在每个响应头里返回到期时间，不用自己记）。
+
+到期只会影响**发新版**这一件事：
+
+| 会失效 | 不受影响 |
+|---|---|
+| `npm run publish:api` → 401 | 仓库代码、历史提交 |
+| 推代码、建 Release、传附件 | 已发布的 v0.2.1 / v0.2.2 与附件 |
+| — | 用户端自动更新（下载公开资产不需要令牌） |
+| — | 本机 App 的全部功能与数据 |
+
+续期方式：classic token **不能延长**，只能重新生成一个。步骤 30 秒：
+
+1. https://github.com/settings/tokens → Generate new token (classic)
+2. 勾 `public_repo`，有效期自选（90 天 / 一年 / 无期限）
+3. 覆盖 `.secrets/gh-token` 的内容，完事
+
+不需要改代码、不需要改配置、不需要重新打包。老版本用户完全无感。
+
+> 想更安全：可以把 classic token 换成 **fine-grained token**，只授权这一个仓库的 `Contents: Read and write`，泄露影响面更小。用法一样，覆盖同一个文件。
+
 **已验证的自动更新闭环**（2026-11-29 实测）：0.2.1 启动 6 秒后请求更新源 → `Found version 0.2.2` → 自动下载 118MB → sha512 校验通过 → 等待用户点「重启并安装」。差量下载会因为旧 blockmap 不在新 tag 下而回退为完整下载，这是 electron-updater 的正常兜底，不影响结果。
 
 > 仓库名或账号如果换了，必须同步改 `electron/config.ts` 的 `UPDATE_FEED_DEFAULT` 和 `electron-builder.yml` 的 `publish.url`。但老版本用户是用旧地址找更新的，换地址等于让他们失联，所以这个地址一经发布就不该再动。

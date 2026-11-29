@@ -54,6 +54,13 @@ async function api(method, apiPath, body, { raw = false, absolute = false } = {}
   }
   if (!res.ok) {
     const msg = data?.message ?? text.slice(0, 200)
+    if (res.status === 401) {
+      throw new Error(
+        `令牌无效或已过期（401 ${msg}）。\n` +
+          '  处理：到 https://github.com/settings/tokens 生成一个新 token（勾 public_repo），\n' +
+          '       覆盖 .secrets/gh-token 里的内容即可，其它都不用改。'
+      )
+    }
     throw new Error(`${method} ${apiPath} → ${res.status} ${msg}`)
   }
   return data
@@ -222,8 +229,38 @@ async function publishRelease() {
   console.log(`✅ 发布完成：https://github.com/${OWNER}/${REPO}/releases/tag/${tag}`)
 }
 
+/**
+ * 令牌自检：GitHub 会在每个响应头里带上到期时间
+ * （github-authentication-token-expiration），直接读它比记日子可靠。
+ */
+async function checkToken() {
+  const res = await fetch('https://api.github.com/user', {
+    headers: { authorization: `Bearer ${TOKEN}`, 'user-agent': 'account-analyst-publisher' }
+  })
+  if (!res.ok) {
+    console.log(`❌ 令牌不可用（HTTP ${res.status}）`)
+    console.log('   到 https://github.com/settings/tokens 重新生成一个，勾 public_repo，覆盖 .secrets/gh-token')
+    return
+  }
+  const me = await res.json()
+  const expiry = res.headers.get('github-authentication-token-expiration')
+  const scopes = res.headers.get('x-oauth-scopes') || '(未声明)'
+  console.log(`账号    : ${me.login}`)
+  console.log(`权限    : ${scopes}`)
+  if (!expiry) {
+    console.log('到期    : 无到期时间（长期有效，风险更高）')
+    return
+  }
+  const at = new Date(expiry.replace(' UTC', 'Z').replace(' ', 'T'))
+  const days = Math.floor((at.getTime() - Date.now()) / 86_400_000)
+  console.log(`到期    : ${at.toLocaleString('zh-CN')}（还剩 ${days} 天）`)
+  if (days <= 7) console.log('⚠️  快到期了：重新生成一个覆盖 .secrets/gh-token 即可，不影响已发布的版本')
+  else console.log('✅ 正常。到期只会影响“发新版”，不影响仓库、已发布版本和用户自动更新')
+}
+
 const mode = process.argv[2] ?? 'all'
 try {
+  if (mode === 'token') await checkToken()
   if (mode === 'code' || mode === 'all') await publishCode()
   if (mode === 'release' || mode === 'all') await publishRelease()
 } catch (err) {
