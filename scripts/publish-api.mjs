@@ -103,12 +103,20 @@ async function publishCode() {
   }
 
   console.log('[3/4] 建 tree 与 commit…')
+  // 已有历史时必须带上 parent，否则每发一版都会把仓库历史清空
+  let parents = []
+  try {
+    const head = await api('GET', `/repos/${OWNER}/${REPO}/git/ref/heads/main`)
+    if (head?.object?.sha) parents = [head.object.sha]
+  } catch {
+    parents = []
+  }
   const newTree = await api('POST', `/repos/${OWNER}/${REPO}/git/trees`, { tree })
   const message = execFileSync('git', ['log', '-1', '--pretty=%B'], { cwd: ROOT, encoding: 'utf8' }).trim()
   const commit = await api('POST', `/repos/${OWNER}/${REPO}/git/commits`, {
     message: message || 'chore: 同步源码',
     tree: newTree.sha,
-    parents: []
+    parents
   })
 
   console.log('[4/4] 指向 main…')
