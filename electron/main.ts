@@ -1,0 +1,181 @@
+import path from 'node:path'
+import { app, BrowserWindow, Menu, shell } from 'electron'
+import { initDb, closeDb } from './db'
+import { registerIpc } from './ipc'
+import { startLocalApi, stopLocalApi } from './server'
+import { initUpdater } from './updater'
+import { appendLog, loadSettings } from './store'
+import { captureAll } from './capture'
+import { hasLogin, openLoginWindow } from './douyin/session'
+import { runSync } from './douyin/sync'
+import { activeProfile, invalidateCache } from './service'
+
+/**
+ * 主进程入口
+ * 隔离策略：独立 userData 目录 + 独立电源/单实例锁 + persist:douyin 独立分区，
+ * 与系统浏览器、其他采集软件互不影响；退出时统一释放数据库与本地端口。
+ */
+
+const CAPTURE_MODE = process.argv.includes('--capture')
+/** 诊断用：不开界面，直接跑一次同步并记录耗时与抓到的接口 */
+const SYNC_TEST = process.argv.includes('--sync-test')
+/** 扫码登录后立刻同步一次，全程写日志：用来把"登录+取数"一次性验证到底 */
+const LOGIN_MODE = process.argv.includes('--login')
+const DATA_DIR_NAME = 'AccountAnalyst'
+
+// 必须在 ready 之前改路径，且使用纯 ASCII 目录名，避免中文路径影响更新与日志
+app.setPath('userData', path.join(app.getPath('appData'), DATA_DIR_NAME))
+
+const BYPASS_LOCK = CAPTURE_MODE || SYNC_TEST || LOGIN_MODE
+
+if (!BYPASS_LOCK && !app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    const win = BrowserWindow.getAllWindows()[0]
+    if (win) {
+      if (win.isMinimized()) win.restore()
+      win.focus()
+    }
+  })
+
+  process.on('uncaughtException', (err) => {
+    appendLog(`未捕获异常: ${err?.stack ?? String(err)}`)
+  })
+
+  app.whenReady().then(async () => {
+    app.setAppUserModelId('com.accountanalyst.app')
+    Menu.setApplicationMenu(null)
+
+    try {
+      initDb()
+    } catch (err) {
+      appendLog(`数据库初始化失败: ${String(err)}`)
+    }
+
+    registerIpc()
+    startLocalApi()
+    initUpdater()
+
+    if (LOGIN_MODE) {
+      const profile = activeProfile()
+      appendLog(`[login] 打开扫码窗 profile=${profile.id} partition=${profile.partition}`)
+      const res = await openLoginWindow(profile)
+      appendLog(`[login] 结果 ok=${res.ok} reason=${res.reason ?? ''}`)
+      if (res.ok) {
+        const started = Date.now()
+        try {
+          const out = await runSync(profile, (stage, detail) => appendLog(`[login] ${stage} ${detail ?? ''}`))
+          appendLog(
+            `[login] 同步 ${Date.now() - started}ms videos=${out.summary.recognizedVideos} captures=${out.summary.captures} account=${out.summary.recognizedAccount}`
+          )
+          if (out.account) appendLog(`[login] account=${out.account.nickname} fans=${out.account.followerCount}`)
+        } catch (err) {
+          appendLog(`[login] 同步失败 ${err instanceof Error ? err.message : String(err)}`)
+        }
+      }
+      invalidateCache()
+      setTimeout(() => app.quit(), 500)
+      return
+    }
+
+    if (SYNC_TEST) {
+      const started = Date.now()
+      try {
+        const profile = activeProfile()
+        appendLog(`[sync-test] profile=${profile.id} partition=${profile.partition}`)
+        const res = await runSync(profile, (stage, detail) => appendLog(`[sync-test] ${stage} ${detail ?? ''}`))
+        appendLog(
+          `[sync-test] done ${Date.now() - started}ms videos=${res.summary.recognizedVideos} captures=${res.summary.captures} account=${res.summary.recognizedAccount}`
+        )
+        if (res.account) appendLog(`[sync-test] account=${res.account.nickname}/${res.account.followerCount}`)
+        appendLog(`[sync-test] urls=${res.summary.urls.slice(0, 12).join(' | ')}`)
+      } catch (err) {
+        appendLog(`[sync-test] failed ${err instanceof Error ? err.message : String(err)}`)
+      }
+      invalidateCache()
+      setTimeout(() => app.quit(), 500)
+      return
+    }
+
+    const win = createMainWindow()
+
+    win.webContents.once('did-finish-load', async () => {
+      if (CAPTURE_MODE) {
+        await captureAll(win, path.join(process.cwd(), '.capture'))
+        setTimeout(() => app.quit(), 300)
+        return
+      }
+      void autoSyncOnLaunch(win)
+    })
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
+    })
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+
+  app.on('before-quit', () => {
+    stopLocalApi()
+    closeDb()
+  })
+}
+
+/**
+ * 启动自动同步：登录态有效且已过同步间隔时，后台静默拉一次，
+ * 完成后通知界面刷新。不打断用户，也不弹窗。
+ */
+async function autoSyncOnLaunch(win: BrowserWindow): Promise<void> {
+  try {
+    const settings = loadSettings()
+    if (!settings.autoSyncOnLaunch) return
+    const profile = activeProfile()
+    if (!(await hasLogin(profile))) return
+    const due = Date.now() - (profile.lastSyncAt || 0) > settings.syncIntervalHours * 3_600_000
+    if (!due) return
+    const res = await runSync(profile)
+    invalidateCache()
+    if (!win.isDestroyed()) win.webContents.send('app:changed')
+    appendLog(`启动自动同步完成: ${res.summary.recognizedVideos} 条作品 / ${res.summary.captures} 个接口`)
+  } catch (err) {
+    appendLog(`启动自动同步跳过: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+function createMainWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 1140,
+    minHeight: 720,
+    show: false,
+    backgroundColor: '#f6f7f9',
+    title: '账号分析工作台',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      spellcheck: false
+    }
+  })
+
+  win.once('ready-to-show', () => win.show())
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith('file://')) {
+      event.preventDefault()
+      if (url.startsWith('https://')) void shell.openExternal(url)
+    }
+  })
+
+  void win.loadFile(path.join(__dirname, '../dist/index.html'))
+  return win
+}

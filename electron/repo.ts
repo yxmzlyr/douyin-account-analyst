@@ -1,0 +1,414 @@
+import type { AccountInfo, HarvestCapture, Profile, SourceKind, SyncRun, Video, VideoMetrics } from '@shared/types'
+import { getDb, pruneRawCaptures } from './db'
+
+const RATE_KEYS = ['exit2s', 'finish5s', 'finishRate', 'coverCtr'] as const
+const CUMULATIVE = ['playCount', 'likeCount', 'commentCount', 'shareCount', 'collectCount'] as const
+
+interface VideoRow {
+  aweme_id: string
+  profile_id: string
+  title: string
+  desc_text: string
+  cover: string
+  tags: string
+  publish_at: number
+  duration_sec: number
+  source: string
+  first_seen: number
+  last_seen: number
+  data: string | null
+}
+
+interface ProfileRow {
+  id: string
+  name: string
+  avatar: string
+  uid: string
+  partition: string
+  follower_count: number
+  following_count: number
+  total_like: number
+  signature: string
+  created_at: number
+  updated_at: number
+  last_sync_at: number
+  video_count?: number
+}
+
+function emptyMetrics(duration = 0): VideoMetrics {
+  return {
+    playCount: 0,
+    likeCount: 0,
+    commentCount: 0,
+    shareCount: 0,
+    collectCount: 0,
+    durationSec: duration,
+    exit2s: null,
+    finish5s: null,
+    finishRate: null,
+    coverCtr: null,
+    avgPlaySec: null,
+    retention: null
+  }
+}
+
+function rowToVideo(row: VideoRow): Video {
+  let tags: string[] = []
+  try {
+    tags = JSON.parse(row.tags) as string[]
+  } catch {
+    tags = []
+  }
+  let metrics = emptyMetrics(row.duration_sec)
+  if (row.data) {
+    try {
+      metrics = { ...metrics, ...(JSON.parse(row.data) as Partial<VideoMetrics>) }
+    } catch {
+      /* 保留空指标 */
+    }
+  }
+  return {
+    awemeId: row.aweme_id,
+    title: row.title,
+    desc: row.desc_text,
+    cover: row.cover,
+    tags,
+    publishAt: row.publish_at,
+    capturedAt: row.last_seen,
+    source: (row.source as SourceKind) ?? 'harvest',
+    metrics
+  }
+}
+
+function rowToProfile(row: ProfileRow): Profile {
+  return {
+    id: row.id,
+    name: row.name || '未命名账号',
+    avatar: row.avatar,
+    uid: row.uid,
+    partition: row.partition,
+    followerCount: row.follower_count,
+    followingCount: row.following_count,
+    totalLike: row.total_like,
+    signature: row.signature,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    lastSyncAt: row.last_sync_at,
+    loggedIn: false,
+    videoCount: row.video_count ?? 0
+  }
+}
+
+/* ---------------- 账号（profile） ---------------- */
+
+export function listProfiles(): Profile[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT p.*, (SELECT COUNT(*) FROM videos v WHERE v.profile_id = p.id AND v.source <> 'demo') AS video_count
+       FROM profiles p ORDER BY p.created_at ASC`
+    )
+    .all() as unknown as ProfileRow[]
+  return rows.map(rowToProfile)
+}
+
+export function getProfile(id: string): Profile | null {
+  const row = getDb()
+    .prepare(
+      `SELECT p.*, (SELECT COUNT(*) FROM videos v WHERE v.profile_id = p.id AND v.source <> 'demo') AS video_count
+       FROM profiles p WHERE p.id = ?`
+    )
+    .get(id) as unknown as ProfileRow | undefined
+  return row ? rowToProfile(row) : null
+}
+
+export function createProfile(id: string, partition: string, name = '我的账号'): Profile {
+  const now = Date.now()
+  getDb()
+    .prepare(
+      `INSERT INTO profiles (id, name, avatar, uid, partition, follower_count, following_count, total_like, signature, created_at, updated_at, last_sync_at)
+       VALUES (?, ?, '', '', ?, 0, 0, 0, '', ?, ?, 0)
+       ON CONFLICT(id) DO NOTHING`
+    )
+    .run(id, name, partition, now, now)
+  return getProfile(id) ?? rowToProfile({
+    id,
+    name,
+    avatar: '',
+    uid: '',
+    partition,
+    follower_count: 0,
+    following_count: 0,
+    total_like: 0,
+    signature: '',
+    created_at: now,
+    updated_at: now,
+    last_sync_at: 0
+  })
+}
+
+export function removeProfile(id: string): void {
+  const db = getDb()
+  db.prepare('DELETE FROM metrics WHERE aweme_id IN (SELECT aweme_id FROM videos WHERE profile_id = ?)').run(id)
+  db.prepare('DELETE FROM videos WHERE profile_id = ?').run(id)
+  db.prepare('DELETE FROM sync_runs WHERE profile_id = ?').run(id)
+  db.prepare('DELETE FROM follower_history WHERE profile_id = ?').run(id)
+  db.prepare('DELETE FROM profiles WHERE id = ?').run(id)
+}
+
+export function saveAccount(profileId: string, a: AccountInfo): void {
+  getDb()
+    .prepare(
+      `UPDATE profiles SET
+         name = CASE WHEN ? <> '' THEN ? ELSE name END,
+         avatar = CASE WHEN ? <> '' THEN ? ELSE avatar END,
+         uid = CASE WHEN ? <> '' THEN ? ELSE uid END,
+         follower_count = CASE WHEN ? > 0 THEN ? ELSE follower_count END,
+         following_count = CASE WHEN ? > 0 THEN ? ELSE following_count END,
+         total_like = CASE WHEN ? > 0 THEN ? ELSE total_like END,
+         signature = CASE WHEN ? <> '' THEN ? ELSE signature END,
+         updated_at = ?
+       WHERE id = ?`
+    )
+    .run(
+      a.nickname, a.nickname,
+      a.avatar, a.avatar,
+      a.uid, a.uid,
+      a.followerCount, a.followerCount,
+      a.followingCount, a.followingCount,
+      a.totalLike, a.totalLike,
+      a.signature, a.signature,
+      a.updatedAt, profileId
+    )
+
+  const prev = getDb()
+    .prepare('SELECT follower_count FROM follower_history WHERE profile_id = ? ORDER BY id DESC LIMIT 1')
+    .get(profileId) as { follower_count: number } | undefined
+  if (!prev || prev.follower_count !== a.followerCount) {
+    getDb()
+      .prepare('INSERT INTO follower_history (profile_id, at, follower_count) VALUES (?, ?, ?)')
+      .run(profileId, a.updatedAt, a.followerCount)
+  }
+}
+
+export function getAccount(profileId: string): AccountInfo | null {
+  const p = getProfile(profileId)
+  if (!p || (!p.name && !p.uid && p.followerCount === 0)) return null
+  return {
+    nickname: p.name,
+    avatar: p.avatar,
+    uid: p.uid,
+    followerCount: p.followerCount,
+    followingCount: p.followingCount,
+    totalLike: p.totalLike,
+    signature: p.signature,
+    updatedAt: p.updatedAt
+  }
+}
+
+export function touchSync(profileId: string, at = Date.now()): void {
+  getDb().prepare('UPDATE profiles SET last_sync_at = ? WHERE id = ?').run(at, profileId)
+}
+
+/* ---------------- 作品与指标 ---------------- */
+
+function latestMetrics(awemeId: string): VideoMetrics | null {
+  const row = getDb()
+    .prepare('SELECT data FROM metrics WHERE aweme_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1')
+    .get(awemeId) as { data: string } | undefined
+  if (!row) return null
+  try {
+    return JSON.parse(row.data) as VideoMetrics
+  } catch {
+    return null
+  }
+}
+
+function mergeMetrics(prev: VideoMetrics | null, next: VideoMetrics): VideoMetrics {
+  if (!prev) return next
+  const out: VideoMetrics = { ...next }
+  for (const key of CUMULATIVE) {
+    out[key] = Math.max(Number(next[key]) || 0, Number(prev[key]) || 0)
+  }
+  const inherit = <K extends keyof VideoMetrics>(key: K): void => {
+    if (next[key] === null || next[key] === undefined) out[key] = prev[key]
+  }
+  for (const key of RATE_KEYS) inherit(key)
+  if (next.avgPlaySec === null) out.avgPlaySec = prev.avgPlaySec
+  if (!next.durationSec) out.durationSec = prev.durationSec
+  if (!next.retention) out.retention = prev.retention
+  return out
+}
+
+export function saveVideos(videos: Video[], source: SourceKind, profileId: string): number {
+  const now = Date.now()
+  const upsert = getDb().prepare(
+    `INSERT INTO videos (aweme_id, profile_id, title, desc_text, cover, tags, publish_at, duration_sec, source, first_seen, last_seen)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(aweme_id) DO UPDATE SET
+       profile_id = excluded.profile_id,
+       title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE videos.title END,
+       desc_text = CASE WHEN excluded.desc_text <> '' THEN excluded.desc_text ELSE videos.desc_text END,
+       cover = CASE WHEN excluded.cover <> '' THEN excluded.cover ELSE videos.cover END,
+       tags = CASE WHEN excluded.tags <> '[]' THEN excluded.tags ELSE videos.tags END,
+       publish_at = CASE WHEN excluded.publish_at > 0 THEN excluded.publish_at ELSE videos.publish_at END,
+       duration_sec = CASE WHEN excluded.duration_sec > 0 THEN excluded.duration_sec ELSE videos.duration_sec END,
+       last_seen = excluded.last_seen`
+  )
+  const insertMetric = getDb().prepare('INSERT INTO metrics (aweme_id, captured_at, data) VALUES (?, ?, ?)')
+
+  let saved = 0
+  getDb().exec('BEGIN')
+  try {
+    for (const v of videos) {
+      const duration = v.metrics.durationSec || 0
+      upsert.run(
+        v.awemeId,
+        profileId,
+        v.title ?? '',
+        v.desc ?? '',
+        v.cover ?? '',
+        JSON.stringify(v.tags ?? []),
+        v.publishAt || now,
+        duration,
+        source,
+        now,
+        now
+      )
+      const merged = mergeMetrics(latestMetrics(v.awemeId), { ...v.metrics, durationSec: duration })
+      insertMetric.run(v.awemeId, now, JSON.stringify(merged))
+      saved += 1
+    }
+    getDb().exec('COMMIT')
+  } catch (err) {
+    getDb().exec('ROLLBACK')
+    throw err
+  }
+  return saved
+}
+
+export function listVideos(profileId: string, limit = 400): Video[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT v.*, m.data FROM videos v
+       LEFT JOIN metrics m ON m.id = (
+         SELECT id FROM metrics WHERE aweme_id = v.aweme_id ORDER BY captured_at DESC, id DESC LIMIT 1
+       )
+       WHERE v.profile_id = ?
+       ORDER BY v.publish_at DESC LIMIT ?`
+    )
+    .all(profileId, limit) as unknown as VideoRow[]
+  return rows.map(rowToVideo)
+}
+
+export function getVideo(profileId: string, awemeId: string): Video | null {
+  const row = getDb()
+    .prepare(
+      `SELECT v.*, m.data FROM videos v
+       LEFT JOIN metrics m ON m.id = (
+         SELECT id FROM metrics WHERE aweme_id = v.aweme_id ORDER BY captured_at DESC, id DESC LIMIT 1
+       )
+       WHERE v.profile_id = ? AND v.aweme_id = ?`
+    )
+    .get(profileId, awemeId) as unknown as VideoRow | undefined
+  return row ? rowToVideo(row) : null
+}
+
+export function countVideos(profileId: string): number {
+  const row = getDb()
+    .prepare("SELECT COUNT(*) AS c FROM videos WHERE profile_id = ? AND source <> 'demo'")
+    .get(profileId) as { c: number }
+  return row?.c ?? 0
+}
+
+export function hasRealData(profileId: string): boolean {
+  return countVideos(profileId) > 0
+}
+
+export function totalVideoCount(): number {
+  const row = getDb().prepare('SELECT COUNT(*) AS c FROM videos').get() as { c: number }
+  return row?.c ?? 0
+}
+
+/* ---------------- 同步记录 ---------------- */
+
+export function startRun(profileId: string): number {
+  const res = getDb()
+    .prepare("INSERT INTO sync_runs (profile_id, started_at, status) VALUES (?, ?, 'running')")
+    .run(profileId, Date.now())
+  return Number(res.lastInsertRowid)
+}
+
+export function finishRun(id: number, status: SyncRun['status'], found: number, captures: number, message: string): void {
+  getDb()
+    .prepare('UPDATE sync_runs SET finished_at = ?, status = ?, videos_found = ?, captures = ?, message = ? WHERE id = ?')
+    .run(Date.now(), status, found, captures, message, id)
+}
+
+export function listRuns(profileId: string, limit = 8): SyncRun[] {
+  const rows = getDb()
+    .prepare('SELECT * FROM sync_runs WHERE profile_id = ? ORDER BY id DESC LIMIT ?')
+    .all(profileId, limit) as unknown as {
+    id: number
+    started_at: number
+    finished_at: number | null
+    status: string
+    videos_found: number
+    captures: number
+    message: string
+  }[]
+  return rows.map((r) => ({
+    id: r.id,
+    startedAt: r.started_at,
+    finishedAt: r.finished_at,
+    status: r.status as SyncRun['status'],
+    videosFound: r.videos_found,
+    captures: r.captures,
+    message: r.message
+  }))
+}
+
+/* ---------------- 原始接口与粉丝历史 ---------------- */
+
+export function saveCaptures(caps: HarvestCapture[]): void {
+  if (!caps.length) return
+  const stmt = getDb().prepare('INSERT INTO raw_captures (url, at, status, body) VALUES (?, ?, ?, ?)')
+  getDb().exec('BEGIN')
+  try {
+    for (const c of caps) stmt.run(c.url, c.at, c.status, c.body.slice(0, 400_000))
+    getDb().exec('COMMIT')
+  } catch {
+    getDb().exec('ROLLBACK')
+  }
+  pruneRawCaptures()
+}
+
+export function listCaptures(limit = 40): { url: string; at: number; status: number; size: number; preview: string }[] {
+  const rows = getDb()
+    .prepare('SELECT url, at, status, body FROM raw_captures ORDER BY id DESC LIMIT ?')
+    .all(limit) as unknown as { url: string; at: number; status: number; body: string }[]
+  return rows.map((r) => ({
+    url: r.url,
+    at: r.at,
+    status: r.status,
+    size: r.body.length,
+    preview: r.body.slice(0, 240)
+  }))
+}
+
+export function followerHistorySince(profileId: string, ts: number): { at: number; count: number }[] {
+  const rows = getDb()
+    .prepare('SELECT at, follower_count FROM follower_history WHERE profile_id = ? AND at >= ? ORDER BY at ASC')
+    .all(profileId, ts) as unknown as { at: number; follower_count: number }[]
+  return rows.map((r) => ({ at: r.at, count: r.follower_count }))
+}
+
+export function clearProfileData(profileId: string): void {
+  const db = getDb()
+  db.prepare('DELETE FROM metrics WHERE aweme_id IN (SELECT aweme_id FROM videos WHERE profile_id = ?)').run(profileId)
+  db.prepare('DELETE FROM videos WHERE profile_id = ?').run(profileId)
+  db.prepare('DELETE FROM sync_runs WHERE profile_id = ?').run(profileId)
+  db.prepare('DELETE FROM follower_history WHERE profile_id = ?').run(profileId)
+  db.prepare(
+    `UPDATE profiles SET follower_count = 0, following_count = 0, total_like = 0, last_sync_at = 0 WHERE id = ?`
+  ).run(profileId)
+}

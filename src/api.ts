@@ -1,0 +1,68 @@
+import type {
+  AnalysisBundle,
+  AppMeta,
+  Profile,
+  DeepCheckResult,
+  Finding,
+  HarvestSummary,
+  RawCaptureView,
+  Settings,
+  SyncRun,
+  VideoDetail
+} from '@shared/types'
+
+interface Bridge {
+  invoke: <T>(channel: string, payload?: unknown) => Promise<T>
+  onSyncStage: (cb: (p: unknown) => void) => () => void
+  onUpdateStatus: (cb: (p: unknown) => void) => () => void
+  onCaptureEvent: (cb: (p: unknown) => void) => () => void
+  onNav: (cb: (p: unknown) => void) => () => void
+  onAppChanged: (cb: (p: unknown) => void) => () => void
+}
+
+const bridge = (window as unknown as { api?: Bridge }).api
+
+function call<T>(channel: string, payload?: unknown): Promise<T> {
+  if (!bridge) return Promise.reject(new Error('未在桌面环境运行'))
+  return bridge.invoke<T>(channel, payload)
+}
+
+export interface SyncResponse {
+  ok: boolean
+  message?: string
+  summary?: HarvestSummary
+}
+
+export const api = {
+  bundle: () => call<AnalysisBundle>('app:bundle'),
+  meta: () => call<AppMeta>('app:meta'),
+  videoDetail: (id: string) => call<VideoDetail | null>('video:detail', id),
+  saveSettings: (patch: Partial<Settings>) => call<Settings>('settings:save', patch),
+  setAiKey: (key: string) => call<{ hasKey: boolean }>('ai:set-key', key),
+  authStatus: () => call<{ loggedIn: boolean }>('auth:status'),
+  login: () => call<{ ok: boolean; reason?: string }>('auth:login'),
+  logout: () => call<{ ok: boolean }>('auth:logout'),
+  sync: () => call<SyncResponse>('sync:run'),
+  openCapture: () => call<{ ok: boolean }>('capture:open'),
+  textCheck: (text: string) => call<Finding[]>('compliance:text', text),
+  deepCheck: (texts: { id: string; title: string; desc: string }[]) => call<DeepCheckResult>('ai:deep', { texts }),
+  captures: () => call<RawCaptureView[]>('diag:captures'),
+  runs: () => call<SyncRun[]>('diag:runs'),
+  checkUpdate: () => call<{ status: string; message: string }>('update:check'),
+  updateStatus: () => call<{ status: string; message: string }>('update:status'),
+  installUpdate: () => call<{ ok: boolean }>('update:install'),
+  clearData: () => call<{ ok: boolean }>('data:clear'),
+  openPath: (target: string) => call<{ ok: boolean }>('shell:open', target),
+  reveal: (which: 'data' | 'log') => call<{ ok: boolean }>('diag:reveal', which),
+  onSyncStage: (cb: (p: { stage: string; detail?: string }) => void) => bridge?.onSyncStage(cb as (p: unknown) => void),
+  onUpdateStatus: (cb: (p: { status: string; message: string; percent?: number }) => void) =>
+    bridge?.onUpdateStatus(cb as (p: unknown) => void),
+  onCaptureEvent: (cb: (p: { type: string; detail: string }) => void) => bridge?.onCaptureEvent(cb as (p: unknown) => void),
+  onNav: (cb: (path: string) => void) => bridge?.onNav(cb as (p: unknown) => void),
+  onAppChanged: (cb: () => void) => bridge?.onAppChanged(cb as (p: unknown) => void),
+  profiles: () => call<Profile[]>('profiles:list'),
+  addProfile: () =>
+    call<{ ok: boolean; reason?: string; profileId?: string; videos?: number; profiles: Profile[] }>('profiles:add'),
+  switchProfile: (id: string) => call<{ ok: boolean; message?: string }>('profiles:switch', id),
+  removeProfile: (id: string) => call<{ ok: boolean; message?: string; profiles: Profile[] }>('profiles:remove', id)
+}

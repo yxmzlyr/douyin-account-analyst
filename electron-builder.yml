@@ -1,0 +1,47 @@
+appId: com.accountanalyst.app
+productName: 账号分析工作台
+copyright: Copyright © 2026 AccountAnalyst
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+
+asar: true
+compression: normal
+# 复用已安装的 Electron 运行时，避免打包时重复下载上百 MB
+electronDist: node_modules/electron/dist
+
+win:
+  icon: build/icon.ico
+  executableName: AccountAnalyst
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 账号分析工作台
+  artifactName: AccountAnalyst-Setup-${version}.${ext}
+  deleteAppDataOnUninstall: false
+
+portable:
+  artifactName: AccountAnalyst-Portable-${version}.${ext}
+
+# 更新源固定：老版本靠这个地址找到新版本，不做随意更换
+publish:
+  provider: generic
+  url: https://github.com/yxmzlyr/douyin-account-analyst/releases/latest/download/
