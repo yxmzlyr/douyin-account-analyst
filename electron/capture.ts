@@ -27,6 +27,17 @@ export async function captureAll(win: BrowserWindow, outDir: string): Promise<vo
     const image = await win.webContents.capturePage()
     fs.writeFileSync(path.join(outDir, `${String(i).padStart(2, '0')}-${name}.png`), image.toPNG())
 
+    // 概览页额外滚到底，验证底账（最近作品）区域
+    if (name === 'dashboard') {
+      // 内容区是 .content 这个内层容器在滚，不是 body
+      await win.webContents.executeJavaScript(`document.querySelector('.content')?.scrollTo(0, 99999)`)
+      await wait(500)
+      const bottom = await win.webContents.capturePage()
+      fs.writeFileSync(path.join(outDir, '11-dashboard-bottom.png'), bottom.toPNG())
+      await win.webContents.executeJavaScript(`document.querySelector('.content')?.scrollTo(0, 0)`)
+      await wait(300)
+    }
+
     // 概览页额外展开一次账号菜单，验证切换面板
     if (name === 'dashboard') {
       await win.webContents.executeJavaScript(`document.querySelector('.account-pill')?.click()`)

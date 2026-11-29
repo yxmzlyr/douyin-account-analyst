@@ -175,6 +175,12 @@ select {
   white-space: nowrap;
 }
 
+.clamp-1 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .clamp-2 {
   display: -webkit-box;
   -webkit-line-clamp: 2;

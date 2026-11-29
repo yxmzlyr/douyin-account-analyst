@@ -205,7 +205,7 @@ export function analyzeFunnel(m: VideoMetrics, ctx?: FunnelContext): FunnelRepor
   const median = ctx?.medianPlay ?? 0
 
   // ① 分发端优先：播放量远低于账号基线时，留存与合规都解释不了它
-  if (median >= 200 && m.playCount < median * 0.4) {
+  if (median >= 200 && m.playCount < median * 0.3) {
     const ratio = m.playCount / median
     return {
       overall: ratio < 0.15 ? 'critical' : 'attention',

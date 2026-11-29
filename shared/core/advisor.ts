@@ -61,7 +61,7 @@ export function buildAdvice(input: AdvisorInput): AdviceItem[] {
       out.push({
         id: 'adv-weight',
         priority: 70,
-        title: `补最短的板：${weakest.label}（${weakest.score.toFixed(0)}/${weakest.max}）`,
+        title: `补最短的短板：${weakest.label}（${weakest.score.toFixed(0)}/${weakest.max}）`,
         why: weakest.evidence,
         how: weakest.advice,
         metric: weakest.label,

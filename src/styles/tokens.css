@@ -44,6 +44,9 @@
   --gap-6: 32px;
   --gap-7: 48px;
 
-  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "HarmonyOS Sans SC", "Helvetica Neue", Arial, sans-serif;
+  /* 末位补 emoji 字族：账号签名里的表情徽章否则会渲染成方块（豆腐） */
+  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "HarmonyOS Sans SC", "Helvetica Neue", Arial,
+    "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  --font-num: "Segoe UI", "Roboto Mono", "SF Mono", ui-monospace, monospace;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
