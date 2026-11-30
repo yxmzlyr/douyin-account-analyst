@@ -9,7 +9,8 @@ import type {
   RawCaptureView,
   Settings,
   SyncRun,
-  VideoDetail
+  VideoDetail,
+  TitleWordReport
 } from '@shared/types'
 
 interface Bridge {
@@ -38,6 +39,8 @@ export const api = {
   bundle: () => call<AnalysisBundle>('app:bundle'),
   meta: () => call<AppMeta>('app:meta'),
   videoDetail: (id: string) => call<VideoDetail | null>('video:detail', id),
+  titleWords: () => call<TitleWordReport>('analysis:title-words'),
+  exportExcel: () => call<{ ok: boolean; path?: string; message: string }>('export:excel'),
   saveSettings: (patch: Partial<Settings>) => call<Settings>('settings:save', patch),
   setAiKey: (key: string) => call<{ hasKey: boolean }>('ai:set-key', key),
   authStatus: () => call<{ loggedIn: boolean }>('auth:status'),

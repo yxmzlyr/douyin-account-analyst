@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import type { DeepCheckRequest, Profile, Settings } from '@shared/types'
 import { checkText } from '@shared/rules/engine'
-import { activeProfile, getBundle, getVideoDetail, invalidateCache } from './service'
+import { activeProfile, getBundle, getTitleWords, getVideoDetail, invalidateCache } from './service'
 import {
   clearProfileData,
   countVideos,
@@ -14,6 +14,7 @@ import {
 import { appendLog, loadExtraRules, loadSettings, saveSettings, setAiKey } from './store'
 import { clearLogin, hasLogin, openLoginWindow } from './douyin/session'
 import { openCaptureWindow, runSync } from './douyin/sync'
+import { exportWorkbook } from './export'
 import { deepCheck } from './ai'
 import { checkForUpdates, getUpdateStatus, installUpdate } from './updater'
 import { DEFAULT_PROFILE_ID, dbPath, logPath, partitionFor, userDataFile } from './config'
@@ -58,6 +59,10 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle('video:detail', (_e, id: string) => getVideoDetail(activeProfile().id, String(id)))
+
+  // 开源工具融合：标题用词分析（segmentit 分词）+ Excel 导出（exceljs）
+  ipcMain.handle('analysis:title-words', () => getTitleWords())
+  ipcMain.handle('export:excel', () => exportWorkbook())
 
   ipcMain.handle('settings:save', (_e, patch: Partial<Settings>) => {
     const safe: Partial<Settings> = {}

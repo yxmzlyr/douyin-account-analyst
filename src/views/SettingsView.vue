@@ -66,6 +66,18 @@ async function saveAi(): Promise<void> {
   }
 }
 
+const exporting = ref(false)
+
+async function doExport(): Promise<void> {
+  exporting.value = true
+  try {
+    const res = await api.exportExcel()
+    notify(res.message)
+  } finally {
+    exporting.value = false
+  }
+}
+
 async function clearData(): Promise<void> {
   if (!confirmClear.value) {
     confirmClear.value = true
@@ -239,6 +251,10 @@ async function installNow(): Promise<void> {
           <Toggle :model-value="local.demoMode" @update:model-value="(v) => patch('demoMode', v)" />
         </div>
         <div class="actions-row">
+          <button class="btn btn-sm" :disabled="exporting" @click="doExport">
+            <Icon name="external" :size="14" />
+            {{ exporting ? '导出中…' : '导出数据表（Excel）' }}
+          </button>
           <button class="btn btn-sm" @click="api.reveal('data')">
             <Icon name="external" :size="14" />
             打开数据目录

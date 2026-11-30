@@ -1,6 +1,6 @@
 {
   "name": "douyin-account-analyst",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "description": "抖音账号分析工作台：视频数据、账号权重、定位诊断、隐性违规检测与优化建议",
   "author": {
@@ -21,7 +21,10 @@
     "publish:check": "node scripts/publish-api.mjs token"
   },
   "dependencies": {
+    "chart.js": "^4.6.2",
     "electron-updater": "^6.8.11",
+    "exceljs": "^4.4.0",
+    "segmentit": "^2.0.3",
     "vue": "^3.5.46",
     "vue-router": "^4.6.3"
   },

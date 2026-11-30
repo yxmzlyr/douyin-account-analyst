@@ -367,10 +367,24 @@ export interface AnalysisBundle {
   overview: AppOverview
 }
 
+export interface GrowthPoint {
+  capturedAt: number
+  playCount: number
+}
+
+export interface GrowthCurve {
+  points: GrowthPoint[]
+  /** slow 慢热 / burst 爆发 / flat 停滞 */
+  kind: 'slow' | 'burst' | 'flat'
+  headline: string
+  detail: string
+}
+
 export interface VideoDetail {
   video: Video
   funnel: FunnelReport
   findings: Finding[]
+  growth: GrowthCurve
 }
 
 export interface AppMeta {
@@ -395,4 +409,19 @@ export interface RawCaptureView {
   status: number
   size: number
   preview: string
+}
+
+/** 标题用词分析：高播放组专属的词，才是这个账号吃过的红利 */
+export interface TitleWordStat {
+  word: string
+  high: number
+  low: number
+  avgPlay: number
+}
+
+export interface TitleWordReport {
+  stats: TitleWordStat[]
+  threshold: number
+  highCount: number
+  lowCount: number
 }

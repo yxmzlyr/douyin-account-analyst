@@ -1,10 +1,23 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { KNOWLEDGE_CARDS, KNOWLEDGE_GROUPS } from '@shared/knowledge/cards'
 import { PLAIN_TERMS } from '@shared/knowledge/plain'
+import type { TitleWordReport } from '@shared/types'
+import { api } from '../api'
+import { num } from '../utils/format'
 import Panel from '../components/Panel.vue'
 import Icon from '../components/Icon.vue'
 import Empty from '../components/Empty.vue'
+
+/** 你自己的标题用词规律（segmentit 分词，主进程算完传过来） */
+const words = ref<TitleWordReport | null>(null)
+onMounted(async () => {
+  try {
+    words.value = await api.titleWords()
+  } catch {
+    words.value = null
+  }
+})
 
 const group = ref('全部')
 const query = ref('')
@@ -42,6 +55,28 @@ const counts = computed(() => {
             <span class="plain-text">{{ t.text }}</span>
           </div>
         </div>
+      </div>
+    </Panel>
+
+    <!-- 你自己的规律：知识卡片是别人总结的，这里是从你的高播放标题里跑出来的 -->
+    <Panel v-if="words?.stats?.length" :padded="false" class="plain-card">
+      <div class="plain">
+        <div class="plain-head">
+          <span class="plain-kicker">你自己的规律</span>
+          <span class="plain-sub">
+            高播放标题（≥{{ num(words.threshold) }}，共 {{ words.highCount }} 条）里反复出现、低播放组几乎不用的词
+          </span>
+        </div>
+        <div class="word-list">
+          <div v-for="w in words.stats" :key="w.word" class="word-row">
+            <span class="word-term">{{ w.word }}</span>
+            <span class="word-text">
+              高播放组 <b>{{ w.high }}</b> 条用它，平均播放 <b>{{ num(w.avgPlay) }}</b>
+              <span class="word-low">低播放组仅 {{ w.low }} 条</span>
+            </span>
+          </div>
+        </div>
+        <p class="t-tiny word-note">这是从你账号自己的作品里算出来的，不是通用模板。下一条标题优先考虑用上这些词。</p>
       </div>
     </Panel>
 
@@ -132,6 +167,51 @@ const counts = computed(() => {
   align-items: start;
   padding-bottom: 9px;
   border-bottom: 1px solid var(--line);
+}
+
+.word-list {
+  padding: 0 18px;
+}
+
+.word-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.word-row:last-of-type {
+  border-bottom: none;
+}
+
+.word-term {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.word-text {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.7;
+}
+
+.word-text b {
+  color: var(--signal);
+  font-weight: 700;
+}
+
+.word-low {
+  margin-left: 10px;
+  color: var(--muted);
+}
+
+.word-note {
+  padding: 10px 18px 14px;
+  line-height: 1.7;
 }
 
 .plain-term {

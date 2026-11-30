@@ -13,11 +13,13 @@ import type {
 } from '@shared/types'
 import { analyzeFunnel, aggregateFunnel } from '@shared/core/funnel'
 import { computeWeight } from '@shared/core/weight'
+import { classifyGrowth } from '@shared/core/growth'
+import { analyzeTitleWords } from './titlewords'
 import { analyzePositioning } from '@shared/core/positioning'
 import { buildAdvice } from '@shared/core/advisor'
 import { checkCompliance } from '@shared/rules/engine'
 import { buildDemoAccount, buildDemoVideos } from '@shared/demo'
-import { countVideos, createProfile, followerHistorySince, getAccount, getProfile, listProfiles, listVideos } from './repo'
+import { countVideos, createProfile, followerHistorySince, getAccount, getProfile, listProfiles, listVideos, metricsHistory } from './repo'
 import { loadExtraRules, loadSettings } from './store'
 import { DEFAULT_PROFILE_ID, partitionFor } from './config'
 
@@ -170,8 +172,14 @@ export function getVideoDetail(profileId: string, awemeId: string): VideoDetail 
   return {
     video,
     funnel: analyzeFunnel(video.metrics, ctx),
-    findings: bundle.compliance.findings.filter((f) => f.videoId === awemeId)
+    findings: bundle.compliance.findings.filter((f) => f.videoId === awemeId),
+    growth: classifyGrowth(metricsHistory(awemeId))
   }
+}
+
+/** 标题用词分析：只算一次挂到 bundle 上，界面直接读 */
+export function getTitleWords() {
+  return analyzeTitleWords(getBundle().videos)
 }
 
 export function getGateSummary(videos: Video[]) {

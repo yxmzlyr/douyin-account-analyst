@@ -4,6 +4,8 @@ const INVOKE_CHANNELS = new Set([
   'app:bundle',
   'app:meta',
   'video:detail',
+  'analysis:title-words',
+  'export:excel',
   'settings:save',
   'ai:set-key',
   'auth:status',

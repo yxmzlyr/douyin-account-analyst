@@ -8,6 +8,7 @@ import { pct, num, duration, dateShort } from '../utils/format'
 import Icon from './Icon.vue'
 import Meter from './Meter.vue'
 import FunnelBars from './FunnelBars.vue'
+import GrowthChart from './GrowthChart.vue'
 
 const props = defineProps<{ videoId: string | null }>()
 const emit = defineEmits<{ close: [] }>()
@@ -70,6 +71,13 @@ onBeforeUnmount(() => {
             <div class="tags row wrap gap-2">
               <span v-for="t in detail.video.tags" :key="t" class="tag">#{{ t }}</span>
             </div>
+
+            <section class="block">
+              <p class="block-title">播放走势</p>
+              <p class="growth-head">{{ detail.growth.headline }}</p>
+              <p class="t-tiny growth-detail">{{ detail.growth.detail }}</p>
+              <GrowthChart :points="detail.growth.points" />
+            </section>
 
             <section class="block">
               <div class="row-between">
@@ -203,6 +211,19 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--muted);
   letter-spacing: 0.1em;
+}
+
+.growth-head {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.growth-detail {
+  margin-bottom: 10px;
+  line-height: 1.7;
 }
 
 .sample-note {
