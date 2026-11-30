@@ -29,6 +29,19 @@ function hookRate(v: Video): number | null {
   return v.metrics.finish5s ?? v.metrics.finishRate
 }
 
+/**
+ * 互动率 = 互动数 / 播放数。
+ * 播放为 0、或互动数反而超过播放数时，这组数据不可信（常见于混进来的别人的视频），
+ * 直接显示空，而不是算出 26670100% 这种天文数字。
+ */
+function interactRate(v: Video): number | null {
+  const play = v.metrics.playCount
+  if (!play || play < 1) return null
+  const sum = v.metrics.likeCount + v.metrics.commentCount + v.metrics.shareCount + v.metrics.collectCount
+  const rate = sum / play
+  return rate > 1 ? null : rate
+}
+
 function finishLevel(v: Video) {
   const m = hookRate(v)
   if (m === null) return 'unknown'
@@ -116,7 +129,7 @@ const counts = computed(() => ({
         </span>
         <span class="col-num num">{{ num(v.metrics.playCount) }}</span>
         <span class="col-num num">
-          {{ pct((v.metrics.likeCount + v.metrics.commentCount + v.metrics.shareCount + v.metrics.collectCount) / Math.max(1, v.metrics.playCount), 1) }}
+          {{ pct(interactRate(v), 1) }}
         </span>
         <span class="col-meter">
           <Meter :label="''" :value="hookRate(v)" :level="finishLevel(v)" :display="pct(hookRate(v))" />

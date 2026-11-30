@@ -2,7 +2,7 @@ import { BrowserWindow, session } from 'electron'
 import type { AccountInfo, HarvestCapture, HarvestSummary, Profile, Video } from '@shared/types'
 import { DOUYIN } from '../config'
 import { appendLog, loadFieldMap, loadSettings, saveSettings } from '../store'
-import { finishRun, saveAccount, saveCaptures, saveVideos, startRun, touchSync } from '../repo'
+import { finishRun, pruneVideos, saveAccount, saveCaptures, saveVideos, startRun, touchSync } from '../repo'
 import { Harvester } from './harvester'
 import { normalizeCaptures, summarizeCaptures } from './normalize'
 import { hasLogin } from './session'
@@ -150,6 +150,16 @@ export async function runSync(profile: Profile, onStage?: (stage: string, detail
     onStage?.('parse', `解析 ${harvester.captures.length} 个接口`)
     saveCaptures(harvester.captures)
     if (latest.account) saveAccount(profile.id, latest.account)
+
+    // 抓全了才清理历史脏数据：早前的版本会把创作者学院的课程、
+    // 推荐流里别人的视频当成作品写进来，这些 id 不会再出现在 work_list 里。
+    // 没抓全就一律不动，避免把分页外的真作品误删。
+    let pruned = 0
+    const complete = latest.totalHint !== null && latest.videos.length >= latest.totalHint
+    if (complete) {
+      pruned = pruneVideos(profile.id, latest.videos.map((v) => v.awemeId))
+    }
+
     const saved = saveVideos(latest.videos, 'harvest', profile.id)
 
     const summary: HarvestSummary = {
@@ -159,10 +169,15 @@ export async function runSync(profile: Profile, onStage?: (stage: string, detail
       urls: summarizeCaptures(harvester.captures).map((u) => u.url)
     }
 
-    const message =
-      saved > 0
-        ? `识别到 ${saved} 条作品${latest.account ? '与账号信息' : ''}`
-        : '已抓到接口但未识别到作品字段，请在「数据源」页查看原始接口'
+    const detail = [
+      saved > 0 ? `识别到 ${saved} 条作品${latest.account ? '与账号信息' : ''}` : '已抓到接口但未识别到作品字段，请在「数据源」页查看原始接口',
+      latest.rejected > 0 ? `已排除 ${latest.rejected} 条他人视频` : '',
+      pruned > 0 ? `清理 ${pruned} 条历史脏数据` : ''
+    ]
+      .filter(Boolean)
+      .join('，')
+    const message = detail
+
     finishRun(runId, saved > 0 ? 'ok' : 'partial', saved, harvester.captures.length, message)
     // 只有真正拿到作品才推进同步时间，否则下次启动继续重试
     if (saved > 0) {

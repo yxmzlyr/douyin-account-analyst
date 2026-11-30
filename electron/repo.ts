@@ -320,6 +320,33 @@ export function countVideos(profileId: string): number {
   return row?.c ?? 0
 }
 
+/**
+ * 清掉不属于本次抓取结果的历史作品。
+ *
+ * 只在「这次确实抓全了」时调用（调用方用 totalHint 判断）：
+ * 早期版本会把创作者学院的课程、推荐流里的别人的视频混进作品表，
+ * 那些脏数据的 aweme_id 永远不会再出现在 work_list 里，正好被这一步扫掉。
+ *
+ * 返回删除条数。
+ */
+export function pruneVideos(profileId: string, keepAwemeIds: string[]): number {
+  const keep = new Set(keepAwemeIds)
+  const rows = getDb()
+    .prepare("SELECT aweme_id FROM videos WHERE profile_id = ? AND source <> 'demo'")
+    .all(profileId) as { aweme_id: string }[]
+  const drop = rows.map((r) => r.aweme_id).filter((id) => !keep.has(id))
+  if (!drop.length) return 0
+
+  const db = getDb()
+  const delMetrics = db.prepare('DELETE FROM metrics WHERE aweme_id = ?')
+  const delVideo = db.prepare('DELETE FROM videos WHERE profile_id = ? AND aweme_id = ?')
+  for (const id of drop) {
+    delMetrics.run(id)
+    delVideo.run(profileId, id)
+  }
+  return drop.length
+}
+
 export function hasRealData(profileId: string): boolean {
   return countVideos(profileId) > 0
 }

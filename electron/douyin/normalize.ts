@@ -14,6 +14,27 @@ const FOLLOWER_KEYS = ['follower_count', 'followercount', 'mplatform_followers_c
 const NICK_KEYS = ['nickname', 'nick_name', 'name']
 const NESTED = ['statistics', 'stats', 'metrics', 'counts', 'data', 'status']
 
+/**
+ * 只有这些接口里的 aweme 才算"我的作品"。
+ *
+ * 之前的做法是把所有 douyin.com 的 JSON 全深度遍历一遍，凡是长得像视频的就收。
+ * 结果「创作者学院」的课程列表（/web/api/creator/school/course/）里
+ * 十几条官方教学视频被当成作品写进了账号——一个只有 2 条作品的号显示 13 条。
+ * 推荐流、热榜同理。所以这里必须先按接口收窄。
+ */
+const VIDEO_ENDPOINTS = [
+  /\/creator\/pc\/work_list/,
+  /item_analysis\/item_performance/,
+  /item_analysis\/item_detail/,
+  /\/creator\/pc\/item_list/,
+  /\/creator\/pc\/content\/list/
+]
+
+function isVideoSource(url: string): boolean {
+  return VIDEO_ENDPOINTS.some((re) => re.test(url))
+}
+
+
 type Obj = Record<string, unknown>
 
 function isObj(v: unknown): v is Obj {
@@ -127,47 +148,83 @@ export interface NormalizeResult {
   account: AccountInfo | null
   videos: Video[]
   hits: { videos: number; account: boolean; details: number }
+  /** work_list 声明的作品总数；用来判断这次是否抓全，决定能不能安全清理旧数据 */
+  totalHint: number | null
+  /** 被归属校验挡掉的条数：诊断时能看出「到底拦了多少别人的视频」 */
+  rejected: number
 }
 
 export function normalizeCaptures(caps: HarvestCapture[], fieldMap: FieldMapEntry[]): NormalizeResult {
   const keys = new Map(fieldMap.map((e) => [e.metric, e.keys]))
   const k = (metric: string, fallback: string[]) => keys.get(metric) ?? fallback
 
+  // 两遍扫描，先解析一次 JSON，避免重复 parse
+  const parsed: { url: string; json: unknown }[] = []
+  for (const cap of caps) {
+    try {
+      parsed.push({ url: cap.url, json: JSON.parse(cap.body) })
+    } catch {
+      /* 非 JSON 响应，跳过 */
+    }
+  }
+
+  // ---------- 第一遍：找账号信息（不受接口限制，首页/总览都可能带）----------
   let account: AccountInfo | null = null
+  for (const { json } of parsed) {
+    if (account) break
+    walk(json, (obj) => {
+      if (account) return
+      const flat = flatOf(obj)
+      const followerNum = toNum(pick(flat, k('followerCount', FOLLOWER_KEYS)))
+      const nick = pick(flat, NICK_KEYS)
+      if (followerNum === null || followerNum < 0) return
+      if (typeof nick !== 'string' || nick.length === 0 || nick.length >= 40) return
+      account = {
+        nickname: nick,
+        avatar: coverOf(obj) || (isObj(obj.avatar_thumb) ? coverOf({ cover: obj.avatar_thumb }) : ''),
+        uid: String(pick(flat, ['uid', 'sec_uid', 'unique_id']) ?? ''),
+        followerCount: followerNum,
+        followingCount: toNum(pick(flat, ['following_count', 'followingcount'])) ?? 0,
+        totalLike: toNum(pick(flat, ['total_favorited', 'like_count', 'total_like'])) ?? 0,
+        signature: String(pick(flat, ['signature', 'bio']) ?? ''),
+        updatedAt: Date.now()
+      }
+    })
+  }
+
+  // ---------- 第二遍：收作品（限白名单接口 + 校验作者归属）----------
   const videos = new Map<string, Video>()
   let detailHits = 0
+  let totalHint: number | null = null
+  let rejected = 0
+  // account 是在 walk 回调里赋值的，TS 的控制流分析不追踪闭包内赋值，
+  // 会把这里收窄成 null；显式声明一次，拿到的才是真实的账号对象
+  const ownerUid = (account as AccountInfo | null)?.uid ?? ''
 
-  for (const cap of caps) {
-    let json: unknown
-    try {
-      json = JSON.parse(cap.body)
-    } catch {
-      continue
+  for (const { url, json } of parsed) {
+    if (!isVideoSource(url)) continue
+
+    // work_list 的 total 是账号作品总数，最权威
+    if (isObj(json) && typeof (json as Obj).total === 'number') {
+      const t = (json as Obj).total as number
+      if (Number.isFinite(t) && t >= 0) totalHint = t
     }
 
     walk(json, (obj) => {
-      const flat = flatOf(obj)
-      const follower = pick(flat, k('followerCount', FOLLOWER_KEYS))
-      const nick = pick(flat, NICK_KEYS)
-      const followerNum = toNum(follower)
-      if (!account && followerNum !== null && followerNum >= 0 && typeof nick === 'string' && nick.length > 0 && nick.length < 40) {
-        account = {
-          nickname: nick,
-          avatar: coverOf(obj) || (typeof obj.avatar_thumb === 'object' ? coverOf({ cover: obj.avatar_thumb }) : ''),
-          uid: String(pick(flat, ['uid', 'sec_uid', 'unique_id']) ?? ''),
-          followerCount: followerNum,
-          followingCount: toNum(pick(flat, ['following_count', 'followingcount'])) ?? 0,
-          totalLike: toNum(pick(flat, ['total_favorited', 'like_count', 'total_like'])) ?? 0,
-          signature: String(pick(flat, ['signature', 'bio']) ?? ''),
-          updatedAt: Date.now()
-        }
-      }
-
-      const id = pick(flat, ID_KEYS)
+      const id = pick(flatOf(obj), ID_KEYS)
       if (id === undefined) return
       const idStr = String(id)
       if (!/^\d{6,}$/.test(idStr) && !idStr.startsWith('demo-')) return
 
+      // 归属校验：有 author.uid 且和当前账号不一致，就是别人的视频
+      const authorObj = obj.author
+      const authorUid = isObj(authorObj) && authorObj.uid != null ? String(authorObj.uid) : ''
+      if (ownerUid && authorUid && authorUid !== ownerUid) {
+        rejected += 1
+        return
+      }
+
+      const flat = flatOf(obj)
       const play = toNum(pick(flat, k('playCount', ['play_count', 'playcount', 'play_cnt', 'view_count'])))
       const hasTitle = typeof pick(flat, TITLE_KEYS) === 'string'
       const duration = toSeconds(pick(flat, DURATION_KEYS), 'duration')
@@ -240,7 +297,9 @@ export function normalizeCaptures(caps: HarvestCapture[], fieldMap: FieldMapEntr
   return {
     account,
     videos: [...videos.values()],
-    hits: { videos: videos.size, account: Boolean(account), details: detailHits }
+    hits: { videos: videos.size, account: Boolean(account), details: detailHits },
+    totalHint,
+    rejected
   }
 }
 
