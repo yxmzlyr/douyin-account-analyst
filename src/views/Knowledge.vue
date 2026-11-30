@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { KNOWLEDGE_CARDS, KNOWLEDGE_GROUPS } from '@shared/knowledge/cards'
+import { PLAIN_TERMS } from '@shared/knowledge/plain'
 import Panel from '../components/Panel.vue'
 import Icon from '../components/Icon.vue'
 import Empty from '../components/Empty.vue'
@@ -28,6 +29,22 @@ const counts = computed(() => {
 
 <template>
   <div class="kb">
+    <!-- 先说人话：把后台和教程里那些词翻成人能听懂的一句 -->
+    <Panel :padded="false" class="plain-card">
+      <div class="plain">
+        <div class="plain-head">
+          <span class="plain-kicker">说人话</span>
+          <span class="plain-sub">这些词在后台和教程里反复出现，先按这里的理解，再往下看卡片</span>
+        </div>
+        <div class="plain-list">
+          <div v-for="t in PLAIN_TERMS" :key="t.term" class="plain-row">
+            <span class="plain-term">{{ t.term }}</span>
+            <span class="plain-text">{{ t.text }}</span>
+          </div>
+        </div>
+      </div>
+    </Panel>
+
     <Panel :padded="false" class="toolbar-card">
       <div class="toolbar">
         <div class="chips">
@@ -76,6 +93,65 @@ const counts = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+/* ---------- 说人话 ---------- */
+.plain {
+  padding: 18px 20px 20px;
+}
+
+.plain-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.plain-kicker {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.plain-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.plain-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 32px;
+}
+
+.plain-row {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+
+.plain-term {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  line-height: 1.75;
+}
+
+.plain-text {
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--sub);
+}
+
+@media (max-width: 900px) {
+  .plain-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .toolbar {

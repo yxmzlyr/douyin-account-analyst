@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { appState } from '../composables/useApp'
 import { pct, num, relDays } from '../utils/format'
 import { analyzeFunnel } from '@shared/core/funnel'
+import type { Video } from '@shared/types'
 import Icon from '../components/Icon.vue'
 import VideoDrawer from '../components/VideoDrawer.vue'
 
@@ -38,30 +39,103 @@ const weakest = computed(() => {
   return [...list].sort((a, b) => a.score / a.max - b.score / b.max)[0] ?? null
 })
 
-/** 一句话判断：全页只有这一处用大字 */
+/** 样本量：播放过百才算一条能用作基线的作品 */
+const sampleCount = computed(() => videos.value.filter((v) => v.metrics.playCount >= 100).length)
+const thinSample = computed(() => sampleCount.value > 0 && sampleCount.value < 5)
+
+/** 留存是否过关。这是判断"内容好不好"的唯一依据，别拿播放量反推内容 */
+function retentionOk(v: Video): boolean {
+  const { exit2s, finish5s } = v.metrics
+  return exit2s !== null && finish5s !== null && exit2s <= 0.4 && finish5s >= 0.45
+}
+
+/** 播放最低的那条：判断和证据都围着它转 */
+const worstVideo = computed(() =>
+  videos.value.length ? [...videos.value].sort((a, b) => a.metrics.playCount - b.metrics.playCount)[0] : null
+)
+
+/** 播放最高的那条：用来对比"同一批内容，播放能差多少" */
+const bestVideo = computed(() =>
+  videos.value.length ? [...videos.value].sort((a, b) => b.metrics.playCount - a.metrics.playCount)[0] : null
+)
+
+/**
+ * 一句话判断：全页只有这一处用大字。
+ *
+ * 播放低有两种完全相反的原因，这里必须先分清楚：
+ * 留存好 = 内容对味，是看到的人少；留存差 = 推进来的人没留住。
+ * 旧版一律报"没进流量池"，等于把两种情况混成一句空话。
+ */
 const verdict = computed(() => {
   if (!videos.value.length) {
     return { main: '还没有作品数据', sub: '连接抖音创作者中心同步一次，这里就会出现今天的判断' }
   }
-  if (stuck.value.length) {
-    return { main: `${stuck.value.length} 条作品没进流量池`, sub: '问题在分发端，不在内容端' }
+  if (stuck.value.length && worstVideo.value) {
+    const low = worstVideo.value
+    if (retentionOk(low)) {
+      return {
+        main: '不是内容差，是这条太挑人了',
+        sub: '内容点的人群太精准，这类流量池就这么大'
+      }
+    }
+    const ratio = playMedian.value ? Math.round((low.metrics.playCount / playMedian.value) * 100) : 0
+    return {
+      main: `${stuck.value.length} 条作品播放明显偏低`,
+      sub: `只有账号中位数的 ${ratio}%，而且推进来的人也没留住`
+    }
   }
   if (weakest.value && weakest.value.score / weakest.value.max < 0.7) {
     return { main: `最大短板：${weakest.value.label}`, sub: `六维里最短的一块，只拿到 ${weakest.value.score}/${weakest.value.max} 分` }
   }
-  return { main: '各环节正常', sub: '四道闸门都在基准线以上，按当前节奏继续发' }
+  return { main: '各环节正常', sub: '四项都在基准线以上，按当前节奏继续发' }
 })
 
-/** 判断背后的那一句人话：不重复上面的结论，只解释机制 */
-const why = computed(() => {
-  if (!videos.value.length) return '同步之后，这里会给出今天该改的那一处，以及判断的依据。'
-  if (stuck.value.length) {
-    return '抖音的分发是「初始池 → 达标才加推」：先推几百人，看完播、互动、负反馈，再决定给不给下一档。播放低到这个程度，说明它连初始池都没走完。留存和合规都解释不了这个数字，所以先别急着改片。'
+/**
+ * 判断背后的那几句人话。
+ * 不用"初始池""达标加推""负反馈"这类行话——那些词解释起来比结论还长。
+ */
+const why = computed<string[]>(() => {
+  if (!videos.value.length) return ['同步之后，这里会给出今天该改的那一处，以及判断的依据。']
+
+  if (stuck.value.length && worstVideo.value) {
+    const low = worstVideo.value
+    const best = bestVideo.value
+    const gapLine =
+      best && best.awemeId !== low.awemeId && low.metrics.playCount > 0
+        ? `同一批内容里，播放最高那条是 ${num(best.metrics.playCount)}，差了 ${Math.round(best.metrics.playCount / Math.max(1, low.metrics.playCount))} 倍。`
+        : ''
+
+    if (retentionOk(low)) {
+      const lines = [
+        `这条 ${num(low.metrics.playCount)} 播放，但刷到的人基本都留下了：${pct(low.metrics.exit2s, 0)} 两秒内划走、${pct(low.metrics.finish5s, 0)} 看完了前 5 秒。片子本身没问题。`,
+        `差的不是质量，是人数。这条视频点的人群太精准——真正关心这个话题的就那么一小圈人，这类流量池就这么大，所以播放只有这么多。不是被限流，也不是拍得不好。`,
+        gapLine + '想让数字涨，把入口放宽一圈（标题、封面、切入角度往大众靠一点），别动内容本身。'
+      ]
+      if (thinSample.value) {
+        lines.push(
+          `另外说明一句：你现在只有 ${sampleCount.value} 条作品，上面那个"账号中位数"其实就是这几条的平均值，用它比高低不太成立。攒到 5 条以上，这里的判断才稳。`
+        )
+      }
+      return lines
+    }
+
+    const lines = [
+      `这条 ${num(low.metrics.playCount)} 播放，2 秒跳出 ${pct(low.metrics.exit2s, 0)}、5 秒完播 ${pct(low.metrics.finish5s, 0)}，两项都没到健康线：平台其实推了，但推来的人没留住。`,
+      '这种情况先别动选题——前 5 秒修好，同样的选题能多活一倍。第一帧直接上结果，删掉开场白，第 4–5 秒放一句反常识的判断。'
+    ]
+    if (thinSample.value) {
+      lines.push(`你现在只有 ${sampleCount.value} 条作品，样本偏少，这条结论先当方向看，攒够 5 条再校准。`)
+    }
+    return lines
   }
+
   if (weakest.value) {
-    return `${weakest.value.label}是账号六维里最短的一块，它拖的是"能不能稳定进下一个流量池"，不是单条内容的好坏。先把这块补上，播放量才会跟着涨。`
+    return [
+      `${weakest.value.label}是账号六维里最短的一块，它影响的是"能不能稳定进下一档推荐"，不是单条内容的好坏。`,
+      '先把这块补上，同样的内容会拿到更多的量。'
+    ]
   }
-  return '四道闸门都在基准线以上，说明内容结构没问题。保持这个结构，把更新频率稳住就行。'
+  return ['四项都在基准线以上，说明内容结构没问题。保持这个结构，把更新频率稳住就行。']
 })
 
 /** 只有"没进流量池"时才展示的对比：这条 vs 账号中位数 */
@@ -94,9 +168,9 @@ const evidence = computed(() => {
 const evidenceNote = computed(() => {
   const ready = evidence.value.filter((e) => e.value !== null)
   if (!ready.length) return '留存数据次日才算，今天先看播放和来源。'
-  if (ready.every((e) => e.ok)) return '三项都在健康线以上——这条的问题不在内容，在分发。'
+  if (ready.every((e) => e.ok)) return '三项都过了健康线：内容不用改，是看得见它的人本来就少。'
   const bad = ready.find((e) => !e.ok)
-  return bad ? `${bad.label}没到基准线，这是内容端最该先修的一处。` : ''
+  return bad ? `${bad.label}没到健康线，这是眼下最该先修的一处。` : ''
 })
 
 const focusVideo = computed(() => {
@@ -139,6 +213,19 @@ function cleanTitle(t: string): string {
   return t.split('#')[0].trim() || t
 }
 
+/**
+ * 每一行给一句判断，而不是把播放和完播率摆出来让人自己算。
+ * 用户看的是"这条到底行不行"，不是"这条有几个数字"。
+ */
+function rowFlag(v: Video): { text: string; low: boolean } | null {
+  const play = v.metrics.playCount
+  const median = playMedian.value
+  if (!retentionOk(v)) return { text: '开头劝退', low: true }
+  if (median > 0 && play < median * 0.5) return { text: '内容过关·看的人少', low: true }
+  if (median > 0 && play >= median) return { text: '跑得动', low: false }
+  return null
+}
+
 function hookOf(id: string): number | null {
   const v = videos.value.find((x) => x.awemeId === id)
   return v ? v.metrics.finish5s : null
@@ -158,22 +245,29 @@ function open(id: string | undefined): void {
         <h1 class="verdict-main">{{ verdict.main }}</h1>
         <p class="verdict-sub">{{ verdict.sub }}</p>
 
-        <div v-if="compare" class="compare">
-          <div class="cmp">
-            <span class="cmp-num num">{{ compare.a }}</span>
-            <span class="cmp-label">这条播放</span>
+        <div v-if="compare" class="compare-wrap">
+          <div class="compare">
+            <div class="cmp">
+              <span class="cmp-num num">{{ compare.a }}</span>
+              <span class="cmp-label">这条播放</span>
+            </div>
+            <div class="cmp-mid">
+              <span class="cmp-ratio num">{{ compare.ratio }}%</span>
+              <span class="cmp-ratio-label">占比</span>
+            </div>
+            <div class="cmp">
+              <span class="cmp-num num">{{ compare.b }}</span>
+              <span class="cmp-label">账号中位数</span>
+            </div>
           </div>
-          <div class="cmp-mid">
-            <span class="cmp-ratio num">{{ compare.ratio }}%</span>
-            <span class="cmp-ratio-label">占比</span>
-          </div>
-          <div class="cmp">
-            <span class="cmp-num num">{{ compare.b }}</span>
-            <span class="cmp-label">账号中位数</span>
-          </div>
+          <p class="cmp-foot">
+            中位数取自 {{ sampleCount }} 条作品{{ thinSample ? '，样本偏少，只看相对高低' : '' }}
+          </p>
         </div>
 
-        <p class="why">{{ why }}</p>
+        <div class="why">
+          <p v-for="(line, i) in why" :key="i">{{ line }}</p>
+        </div>
       </div>
 
       <aside class="evidence">
@@ -238,7 +332,10 @@ function open(id: string | undefined): void {
       <p v-if="!videos.length" class="recent-empty">同步后这里会出现作品的播放与留存。</p>
 
       <button v-for="v in videos.slice(0, 4)" :key="v.awemeId" class="recent-row" @click="open(v.awemeId)">
-        <span class="recent-title">{{ cleanTitle(v.title) }}</span>
+        <span class="recent-left">
+          <span class="recent-title">{{ cleanTitle(v.title) }}</span>
+          <span v-if="rowFlag(v)" class="recent-flag" :data-low="rowFlag(v)!.low">{{ rowFlag(v)!.text }}</span>
+        </span>
         <span class="recent-meta">
           <span>{{ relDays(v.publishAt) }}</span>
           <span class="sep">·</span>
@@ -318,8 +415,11 @@ function open(id: string | undefined): void {
   color: var(--sub);
 }
 
-.compare {
+.compare-wrap {
   margin-top: 24px;
+}
+
+.compare {
   display: flex;
   align-items: stretch;
   gap: 26px;
@@ -329,6 +429,12 @@ function open(id: string | undefined): void {
   border: 1px solid var(--line);
   width: fit-content;
   min-width: 340px;
+}
+
+.cmp-foot {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .cmp {
@@ -378,6 +484,15 @@ function open(id: string | undefined): void {
   font-size: 14px;
   line-height: 1.9;
   color: var(--ink-2);
+  max-width: 60ch;
+}
+
+.why p + p {
+  margin-top: 12px;
+}
+
+.why p:last-child {
+  color: var(--sub);
 }
 
 /* ---------- ① 凭据 ---------- */
@@ -449,8 +564,7 @@ function open(id: string | undefined): void {
 
 .ev-more {
   display: inline-block;
-  margin-top: auto;
-  padding-top: 16px;
+  margin-top: 14px;
   font-size: 12.5px;
   color: var(--sub);
 }
@@ -576,6 +690,13 @@ function open(id: string | undefined): void {
   text-align: left;
 }
 
+.recent-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
 .recent-title {
   font-size: 13.5px;
   color: var(--ink-2);
@@ -584,6 +705,20 @@ function open(id: string | undefined): void {
   white-space: nowrap;
   text-overflow: ellipsis;
   transition: color 0.16s var(--ease);
+}
+
+/* 行内的一句判断：比"播放 / 完播率"更接近用户想知道的答案 */
+.recent-flag {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+  border-bottom: 1px dotted var(--line-strong);
+  white-space: nowrap;
+}
+
+.recent-flag[data-low='true'] {
+  color: var(--warn);
+  border-bottom-color: var(--warn);
 }
 
 .recent-row:hover .recent-title {

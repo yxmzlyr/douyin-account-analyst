@@ -82,7 +82,7 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
             </div>
             <p class="t-tiny note">高风险项会直接压制推荐。优先改“导流、绝对化、医疗功效”三类。</p>
             <p class="t-tiny note">
-              这个分数只说明文案没触发规则库，<b>不能解释播放量</b>。播放低多半是分发问题——到「诊断」看这条有没有被推出去。
+              这个分数只说明文案没触发规则库，<b>不能解释播放量</b>。播放低多半是看的人本来就少——到「诊断」看这条的判断依据。
             </p>
             <div class="sources">
               <p class="t-tiny sources-title">规则出处</p>

@@ -32,10 +32,10 @@ function pick(id: string): void {
   selected.value = id
 }
 
-/** 结论面板的副标题要跟着归因走，别在分发问题上说"流失明显" */
+/** 结论面板的副标题要跟着归因走，别在"人少"的问题上说"流失明显" */
 const verdictDesc = computed(() => {
   const stage = report.value?.primary.stage
-  if (stage === 'distribution') return '没被推出去，先查分发'
+  if (stage === 'distribution') return '先看有多少人刷得到它'
   if (stage === 'sample') return '样本不足，先攒播放'
   if (!report.value) return ''
   if (report.value.overall === 'critical') return '流失明显，优先修这一段'
