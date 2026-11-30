@@ -60,6 +60,10 @@ function friendly(raw: string): { status: UpdateStatus; message: string } {
   if (/ERR_NAME_NOT_RESOLVED|ENOTFOUND|ETIMEDOUT|ERR_TIMED_OUT|ERR_INTERNET_DISCONNECTED/i.test(raw)) {
     return { status: 'error', message: '连不上更新服务器：DNS 解析失败或超时，检查网络后重试' }
   }
+  // 本地版本比更新源上的还新（开发机、或刚发完还没同步）—— 这不是故障
+  if (/downgrade is disallowed|not available \(latest version/i.test(raw)) {
+    return { status: 'none', message: '已是最新版本' }
+  }
   if (/404|Cannot find|latest\.yml/i.test(raw)) {
     return { status: 'none', message: '当前为本地版本，更新源还没有发布首个版本' }
   }
@@ -126,6 +130,8 @@ export function initUpdater(): void {
     autoUpdater.setFeedURL({ provider: 'generic', url: settings.updateFeed })
     autoUpdater.autoDownload = true
     autoUpdater.autoInstallOnAppQuit = true
+    // 不用 web 安装器：这里只发完整安装包，避免运行时刷一条无意义的警告
+    autoUpdater.disableWebInstaller = true
   } catch (err) {
     appendLog(`更新源配置失败: ${String(err)}`)
     return
