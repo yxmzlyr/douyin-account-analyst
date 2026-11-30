@@ -220,5 +220,8 @@ export async function checkForUpdates(manual: boolean): Promise<{ status: Update
 
 export function installUpdate(): void {
   if (last.status !== 'downloaded') return
-  setImmediate(() => autoUpdater.quitAndInstall(true, true))
+  // 走向导安装，不用静默模式：
+  // 静默安装（/S）在部分机器上会卡在安装器初始化阶段，界面没有任何反应，
+  // 用户只能看到应用自己关掉、然后什么都没发生。向导模式能看见进度和报错。
+  setImmediate(() => autoUpdater.quitAndInstall(false, true))
 }
