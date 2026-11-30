@@ -37,6 +37,8 @@ nsis:
   shortcutName: 账号分析工作台
   artifactName: AccountAnalyst-Setup-${version}.${ext}
   deleteAppDataOnUninstall: false
+  # 安装前强制结束旧实例，避免卡在「无法关闭」
+  include: build/installer.nsh
 
 portable:
   artifactName: AccountAnalyst-Portable-${version}.${ext}
