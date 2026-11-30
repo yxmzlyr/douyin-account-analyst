@@ -1,6 +1,18 @@
 import { app, BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { appendLog, loadSettings, saveSettings } from './store'
+import { UPDATE_FEED_DEFAULT } from './config'
+
+/**
+ * GitHub 直连在国内经常整段被重置（ERR_CONNECTION_RESET），
+ * 而 api.github.com 却是通的——发布能成功、更新却永远下不下来。
+ *
+ * 这里准备几个只做转发的镜像做兜底：检查更新前先探测哪个源能拿到 latest.yml，
+ * 用能通的那个。清单和安装包都走同一个源，sha512 仍由 electron-updater 校验，
+ * 镜像篡改文件会被校验挡住。
+ */
+const UPDATE_MIRRORS = ['https://ghfast.top/', 'https://gh-proxy.com/']
+const PROBE_TIMEOUT = 4000
 
 /** 把 electron-updater 的日志收进本地文件，不要在控制台刷整段 HTTP 头 */
 const fileLogger = {
@@ -63,6 +75,46 @@ export function getUpdateStatus() {
   return last
 }
 
+/** 按优先级列出候选更新源：官方直连 → 镜像 */
+function candidateFeeds(): string[] {
+  const base = loadSettings().updateFeed || UPDATE_FEED_DEFAULT
+  const list = [base]
+  for (const mirror of UPDATE_MIRRORS) {
+    list.push(`${mirror}${base}`)
+  }
+  return list
+}
+
+/** 用一个短超时的 HEAD 请求探一下这个源能不能拿到清单 */
+async function reachable(feed: string): Promise<boolean> {
+  const url = feed.endsWith('/') ? `${feed}latest.yml` : `${feed}/latest.yml`
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT)
+  try {
+    const res = await fetch(url, { method: 'GET', signal: ctrl.signal, redirect: 'follow' })
+    // 能拿到清单（哪怕是旧版清单）就说明这条链路是通的
+    if (!res.ok) return false
+    const text = await res.text()
+    return /^version:/m.test(text)
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** 挑第一个可达的源；全都不通返回 null */
+async function pickFeed(): Promise<string | null> {
+  for (const feed of candidateFeeds()) {
+    if (await reachable(feed)) {
+      appendLog(`[update] 使用更新源: ${feed}`)
+      return feed
+    }
+    appendLog(`[update] 源不可达，换下一个: ${feed}`)
+  }
+  return null
+}
+
 export function initUpdater(): void {
   if (!app.isPackaged) {
     last = { status: 'dev', message: '开发模式不检查更新' }
@@ -111,10 +163,10 @@ const CHECK_RETRY_DELAY = 1500
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
- * 检查更新，带重试。
+ * 检查更新：先挑一个可达的源，再沿着这个源重试。
  *
- * GitHub 的连接重置往往是瞬时的：一口气试三次，比一次失败就把红条甩给用户好得多。
- * 每次重试之间等 1.5 秒，给网络一个换路径的机会。
+ * 顺序很关键——先探测再检查，避免在整段被墙的 github.com 上白等超时。
+ * GitHub 的连接重置往往是瞬时的，所以同一个源上再给两次机会。
  */
 export async function checkForUpdates(manual: boolean): Promise<{ status: UpdateStatus; message: string }> {
   if (!app.isPackaged) {
@@ -122,6 +174,19 @@ export async function checkForUpdates(manual: boolean): Promise<{ status: Update
     return last
   }
   if (manual) set('checking', '正在检查更新…')
+
+  const feed = await pickFeed()
+  if (!feed) {
+    appendLog('[update] 所有更新源均不可达')
+    set('error', '连不上更新服务器：官方源和备用源都不通，检查网络后重试')
+    return last
+  }
+
+  try {
+    autoUpdater.setFeedURL({ provider: 'generic', url: feed })
+  } catch (err) {
+    appendLog(`[update] 切换更新源失败: ${String(err)}`)
+  }
 
   let lastMessage = ''
   for (let attempt = 1; attempt <= CHECK_ATTEMPTS; attempt += 1) {
