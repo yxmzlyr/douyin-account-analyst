@@ -4,13 +4,14 @@ import { appState } from '../composables/useApp'
 import { pct, num, relDays } from '../utils/format'
 import { analyzeFunnel } from '@shared/core/funnel'
 import Icon from '../components/Icon.vue'
-import Sparkline from '../components/Sparkline.vue'
-import Empty from '../components/Empty.vue'
 import VideoDrawer from '../components/VideoDrawer.vue'
 
 /**
- * 概览的职责只有一个：告诉用户「今天先改什么」。
- * 所以版面按 报头 → 主线 → 底账 三段排，不再用一堆同等重量的卡片并列。
+ * 概览只回答一个问题：今天先改哪一处。
+ *
+ * 版面按「判断 → 凭据 → 动作 → 账目 → 作品」五段排，字号只保留 5 档：
+ * 34 / 26 / 19 / 14 / 11.5。中间不再有 12、12.5、13、13.5 这些看不出差别的档位——
+ * 上一版之所以"乱"，就是因为 9 个字号挤在 11–14 之间，等于没有层级。
  */
 
 const bundle = computed(() => appState.bundle)
@@ -18,13 +19,15 @@ const account = computed(() => bundle.value?.account ?? null)
 const weight = computed(() => bundle.value?.weight)
 const compliance = computed(() => bundle.value?.compliance)
 const positioning = computed(() => bundle.value?.positioning)
-const overview = computed(() => bundle.value?.overview)
 const videos = computed(() => bundle.value?.videos ?? [])
 const playMedian = computed(() => bundle.value?.playMedian ?? 0)
 const drawerId = ref<string | null>(null)
+const showRest = ref(false)
 
-/** 没进流量池：播放低于账号中位数 40% */
-const stuck = computed(() => videos.value.filter((v) => playMedian.value > 0 && v.metrics.playCount < playMedian.value * 0.3))
+/** 没进流量池：播放低于账号中位数 30% */
+const stuck = computed(() =>
+  videos.value.filter((v) => playMedian.value > 0 && v.metrics.playCount < playMedian.value * 0.3)
+)
 
 const lowest = computed(() =>
   videos.value.length ? [...videos.value].sort((a, b) => a.metrics.playCount - b.metrics.playCount)[0] : null
@@ -35,40 +38,65 @@ const weakest = computed(() => {
   return [...list].sort((a, b) => a.score / a.max - b.score / b.max)[0] ?? null
 })
 
-const statusLine = computed(() => {
-  if (!videos.value.length) return '还没有作品数据'
-  if (stuck.value.length) return `${stuck.value.length} 条作品没进流量池`
-  if (weakest.value && weakest.value.score / weakest.value.max < 0.7) return `最大短板：${weakest.value.label}`
-  return '各环节正常，按当前节奏发'
+/** 一句话判断：全页只有这一处用大字 */
+const verdict = computed(() => {
+  if (!videos.value.length) {
+    return { main: '还没有作品数据', sub: '连接抖音创作者中心同步一次，这里就会出现今天的判断' }
+  }
+  if (stuck.value.length) {
+    return { main: `${stuck.value.length} 条作品没进流量池`, sub: '问题在分发端，不在内容端' }
+  }
+  if (weakest.value && weakest.value.score / weakest.value.max < 0.7) {
+    return { main: `最大短板：${weakest.value.label}`, sub: `六维里最短的一块，只拿到 ${weakest.value.score}/${weakest.value.max} 分` }
+  }
+  return { main: '各环节正常', sub: '四道闸门都在基准线以上，按当前节奏继续发' }
 })
 
-const statusWhy = computed(() => {
-  if (!videos.value.length) return '连接抖音创作者中心后同步一次，这里会出现今日判断。'
+/** 判断背后的那一句人话：不重复上面的结论，只解释机制 */
+const why = computed(() => {
+  if (!videos.value.length) return '同步之后，这里会给出今天该改的那一处，以及判断的依据。'
   if (stuck.value.length) {
-    return `播放中位数 ${num(playMedian.value)}，最低一条只有 ${num(lowest.value?.metrics.playCount ?? 0)}。这是分发端的问题，不是内容端——先查来源，再改内容。`
+    return '抖音的分发是「初始池 → 达标才加推」：先推几百人，看完播、互动、负反馈，再决定给不给下一档。播放低到这个程度，说明它连初始池都没走完。留存和合规都解释不了这个数字，所以先别急着改片。'
   }
   if (weakest.value) {
-    return `${weakest.value.label} 只拿到 ${weakest.value.score}/${weakest.value.max} 分，是六维里最短的一块。`
+    return `${weakest.value.label}是账号六维里最短的一块，它拖的是"能不能稳定进下一个流量池"，不是单条内容的好坏。先把这块补上，播放量才会跟着涨。`
   }
-  return '四道闸门都在基准线以上，保持当前结构继续发。'
+  return '四道闸门都在基准线以上，说明内容结构没问题。保持这个结构，把更新频率稳住就行。'
 })
 
-const figures = computed(() => {
+/** 只有"没进流量池"时才展示的对比：这条 vs 账号中位数 */
+const compare = computed(() => {
+  const low = lowest.value
+  if (!stuck.value.length || !low || !playMedian.value) return null
+  return {
+    a: num(low.metrics.playCount),
+    b: num(Math.round(playMedian.value)),
+    ratio: Math.round((low.metrics.playCount / playMedian.value) * 100)
+  }
+})
+
+const avg = (arr: number[]) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null)
+
+/** 三条留存凭据：数字 + 标签 + 基准，健康与否只用一个小勾表示 */
+const evidence = computed(() => {
   const v = videos.value
-  const avg = (arr: number[]) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null)
-  const exits = v.map((x) => x.metrics.exit2s).filter((x): x is number => x !== null)
-  const hooks = v.map((x) => x.metrics.finish5s).filter((x): x is number => x !== null)
-  const since = Date.now() - 7 * 86400000
+  const exits = avg(v.map((x) => x.metrics.exit2s).filter((x): x is number => x !== null))
+  const hooks = avg(v.map((x) => x.metrics.finish5s).filter((x): x is number => x !== null))
+  const finish = avg(v.map((x) => x.metrics.finishRate).filter((x): x is number => x !== null))
   return [
-    { label: '粉丝', value: num(account.value?.followerCount ?? 0), note: `获赞 ${num(account.value?.totalLike ?? 0)}` },
-    {
-      label: '近 7 天播放',
-      value: num(v.filter((x) => x.publishAt >= since).reduce((s, x) => s + x.metrics.playCount, 0)),
-      note: '按发布时间'
-    },
-    { label: '平均 2 秒跳出', value: pct(avg(exits)), note: exits.length ? `健康 ≤40% · ${exits.length} 条` : '次日才有' },
-    { label: '平均 5 秒完播', value: pct(avg(hooks)), note: hooks.length ? `健康 ≥45% · ${hooks.length} 条` : '次日才有' }
+    { key: 'exit2s', label: '2 秒跳出', value: exits, bench: '健康 ≤40%', ok: exits !== null && exits <= 0.4, count: v.filter((x) => x.metrics.exit2s !== null).length },
+    { key: 'finish5s', label: '5 秒完播', value: hooks, bench: '健康 ≥45%', ok: hooks !== null && hooks >= 0.45, count: v.filter((x) => x.metrics.finish5s !== null).length },
+    { key: 'finish', label: '完播率', value: finish, bench: '同时长基准', ok: finish !== null && finish >= 0.06, count: v.filter((x) => x.metrics.finishRate !== null).length }
   ]
+})
+
+/** 凭据区的一句收束：直接回答"都没问题，为什么还是没流量" */
+const evidenceNote = computed(() => {
+  const ready = evidence.value.filter((e) => e.value !== null)
+  if (!ready.length) return '留存数据次日才算，今天先看播放和来源。'
+  if (ready.every((e) => e.ok)) return '三项都在健康线以上——这条的问题不在内容，在分发。'
+  const bad = ready.find((e) => !e.ok)
+  return bad ? `${bad.label}没到基准线，这是内容端最该先修的一处。` : ''
 })
 
 const focusVideo = computed(() => {
@@ -80,29 +108,33 @@ const focusFunnel = computed(() =>
   focusVideo.value ? analyzeFunnel(focusVideo.value.metrics, { medianPlay: playMedian.value }) : null
 )
 
-const focusStages = computed(() =>
-  (focusFunnel.value?.stages ?? []).filter((s) => s.key !== 'ctr' && s.rate !== null)
-)
+const actions = computed(() => focusFunnel.value?.primary.actions ?? [])
+const leadAction = computed(() => actions.value[0] ?? null)
+const restActions = computed(() => actions.value.slice(1))
 
-const focusActions = computed(() => (focusFunnel.value?.primary.actions ?? []).slice(0, 3))
-
-/** 标题只留人话部分：话题标签在这里是噪音，完整标题在抽屉里看 */
 const focusTitle = computed(() => (focusVideo.value?.title ?? '').split('#')[0].trim())
 
-/** 账号级但不属于漏斗的提醒（合规、权重、定位），避免和主线讲同一件事 */
-const otherNotes = computed(() =>
-  (bundle.value?.advice ?? []).filter((a) => a.source !== 'funnel').slice(0, 2)
-)
+const overview = computed(() => bundle.value?.overview)
 
-const trendValues = computed(() => {
+/** 近 14 天播放画成竖条：比折线安静，只交代"在涨还是在掉" */
+const trendBars = computed(() => {
   const t = overview.value?.trend ?? []
-  return t.length ? t.map((x) => x.play) : [0, 0]
+  const vals = t.length ? t.map((x) => x.play) : [0, 0]
+  const max = Math.max(...vals, 1)
+  return vals.slice(-14).map((v) => `${Math.max(8, (v / max) * 100)}%`)
 })
-const trendTotal = computed(() => (overview.value?.trend ?? []).reduce((s, x) => s + x.play, 0))
 
-const dims = computed(() => (weight.value?.dimensions ?? []).slice(0, 5))
+/** 账目行：三个次要分数压成一行，不占版面 */
+const ledger = computed(() => {
+  const items: { label: string; value: string }[] = []
+  if (weight.value) items.push({ label: '账号分', value: `${weight.value.total} · ${weight.value.grade} 级` })
+  if (compliance.value) items.push({ label: '合规', value: String(compliance.value.score) })
+  if (positioning.value) items.push({ label: '定位一致度', value: pct(positioning.value.consistency, 0) })
+  return items
+})
 
-/** 列表里同样去掉话题标签：一行只留人话，标签在抽屉里看 */
+const pendingNotes = computed(() => (bundle.value?.advice ?? []).filter((a) => a.source !== 'funnel').length)
+
 function cleanTitle(t: string): string {
   return t.split('#')[0].trim() || t
 }
@@ -111,132 +143,117 @@ function hookOf(id: string): number | null {
   const v = videos.value.find((x) => x.awemeId === id)
   return v ? v.metrics.finish5s : null
 }
+
+function open(id: string | undefined): void {
+  if (id) drawerId.value = id
+}
 </script>
 
 <template>
-  <div class="dash">
-    <!-- 报头：一句话判断 + 数字行。没有卡片框，靠一条细线收口 -->
-    <header class="masthead">
+  <div class="dash theme-editorial">
+    <!-- ① 判断 + 凭据：一左一右各说一件事 -->
+    <section class="head">
       <div class="verdict">
-        <p class="eyebrow">今天的判断</p>
-        <h1 class="verdict-line">{{ statusLine }}</h1>
-        <p class="verdict-why">{{ statusWhy }}</p>
+        <p class="kicker">今天的判断</p>
+        <h1 class="verdict-main">{{ verdict.main }}</h1>
+        <p class="verdict-sub">{{ verdict.sub }}</p>
+
+        <div v-if="compare" class="compare">
+          <div class="cmp">
+            <span class="cmp-num num">{{ compare.a }}</span>
+            <span class="cmp-label">这条播放</span>
+          </div>
+          <div class="cmp-mid">
+            <span class="cmp-ratio num">{{ compare.ratio }}%</span>
+            <span class="cmp-ratio-label">占比</span>
+          </div>
+          <div class="cmp">
+            <span class="cmp-num num">{{ compare.b }}</span>
+            <span class="cmp-label">账号中位数</span>
+          </div>
+        </div>
+
+        <p class="why">{{ why }}</p>
       </div>
-      <dl class="figures">
-        <div v-for="f in figures" :key="f.label" class="fig">
-          <dt>{{ f.label }}</dt>
-          <dd class="num">{{ f.value }}</dd>
-          <span v-if="f.note" class="fig-note">{{ f.note }}</span>
-        </div>
-      </dl>
-    </header>
 
-    <div class="spread">
-      <!-- 主线：唯一带强调色的一块 -->
-      <section v-if="focusVideo && focusFunnel" class="focus">
-        <div class="focus-head">
-          <p class="eyebrow accent-ink">今天先改这一条</p>
-          <button class="text-link" @click="drawerId = focusVideo.awemeId">完整诊断</button>
-        </div>
-
-        <p class="focus-meta clamp-1">{{ focusTitle }}</p>
-        <h2 class="focus-verdict">{{ focusFunnel.primary.headline }}</h2>
-        <p class="focus-cause">{{ focusFunnel.primary.cause }}</p>
-
-        <div class="ribbon">
-          <div v-for="s in focusStages" :key="s.key" class="ribbon-row">
-            <span class="ribbon-label">{{ s.label }}</span>
-            <span class="ribbon-track">
-              <span class="ribbon-fill" :style="{ width: `${Math.max(2, Math.min(100, (s.rate ?? 0) * 100))}%` }" />
+      <aside class="evidence">
+        <p class="kicker">留存凭据</p>
+        <div class="ev-list">
+          <div v-for="e in evidence" :key="e.key" class="ev">
+            <span class="ev-num num" :data-empty="e.value === null">
+              {{ e.value === null ? '—' : pct(e.value, 0) }}
             </span>
-            <span class="ribbon-val num">{{ pct(s.rate, 0) }}</span>
-            <span class="ribbon-drop num">{{ s.drop !== null && s.drop > 0.01 ? `−${(s.drop * 100).toFixed(0)}%` : '' }}</span>
-          </div>
-          <p v-if="focusFunnel.sample.level !== 'ok'" class="ribbon-note">
-            {{ focusFunnel.sample.note }}，上面的比例只作线索。
-          </p>
-        </div>
-
-        <ol class="acts">
-          <li v-for="(a, i) in focusActions" :key="a.title" class="act" :data-lead="i === 0">
-            <span class="act-dot" aria-hidden="true" />
-            <span class="act-body">
-              <span class="act-title">{{ a.title }}</span>
-              <span class="act-detail">{{ a.detail }}</span>
+            <span class="ev-body">
+              <span class="ev-label">{{ e.label }}</span>
+              <span class="ev-bench">{{ e.value === null ? '次日才有' : e.bench }}</span>
             </span>
-          </li>
-        </ol>
-
-        <p class="verify"><Icon name="check" :size="13" /> {{ focusFunnel.primary.verify }}</p>
-      </section>
-
-      <Empty v-else icon="pulse" title="还没有可诊断的作品" desc="同步作品数据后，这里会出现今天该改的那一条" />
-
-      <!-- 账目：无卡片、左侧一条细线，全部中性灰 -->
-      <aside class="ledger">
-        <p class="eyebrow">体检账目</p>
-
-        <div class="score">
-          <span class="score-num num">{{ weight?.total ?? '—' }}</span>
-          <span class="score-den num">/100</span>
-          <span class="score-grade">{{ weight?.grade ?? '—' }} 级</span>
-        </div>
-
-        <div class="dims">
-          <div v-for="d in dims" :key="d.key" class="dim">
-            <span class="dim-label">{{ d.label }}</span>
-            <span class="dim-track"><span class="dim-fill" :style="{ width: `${(d.score / d.max) * 100}%` }" /></span>
-            <span class="dim-val num">{{ d.score }}<span class="dim-max">/{{ d.max }}</span></span>
+            <Icon v-if="e.value !== null && e.ok" name="check" :size="13" class="ev-ok" />
           </div>
         </div>
-
-        <div class="ledger-line">
-          <span>合规 <b class="num">{{ compliance?.score ?? '—' }}</b></span>
-          <span class="dot" aria-hidden="true">·</span>
-          <span>定位一致度 <b class="num">{{ pct(positioning?.consistency ?? null, 0) }}</b></span>
-        </div>
-
-        <div v-if="otherNotes.length" class="others">
-          <p class="eyebrow">其余提醒</p>
-          <p v-for="n in otherNotes" :key="n.id" class="other">{{ n.title }}</p>
-        </div>
-
-        <div class="trend">
-          <div class="row-between">
-            <p class="eyebrow">近 14 天播放</p>
-            <span class="t-tiny">{{ num(trendTotal) }}</span>
-          </div>
-          <Sparkline :values="trendValues" :height="42" />
-        </div>
-
-        <div class="ledger-links">
-          <RouterLink to="/weight" class="text-link">看六维</RouterLink>
-          <RouterLink to="/compliance" class="text-link">看合规</RouterLink>
-        </div>
+        <p class="ev-note">{{ evidenceNote }}</p>
+        <RouterLink to="/videos" class="ev-more">逐条看 →</RouterLink>
       </aside>
-    </div>
+    </section>
 
-    <!-- 底账：安静的一行行，不抢注意力 -->
-    <section class="footer">
-      <div class="recent">
-        <div class="row-between recent-head">
-          <p class="eyebrow">最近作品</p>
-          <RouterLink to="/videos" class="text-link">全部 {{ videos.length }} 条</RouterLink>
-        </div>
-        <div class="recent-row recent-labels">
-          <span />
-          <span class="t-tiny">发布</span>
-          <span class="t-tiny">播放</span>
-          <span class="t-tiny">5 秒完播</span>
-        </div>
-        <div v-for="v in videos.slice(0, 5)" :key="v.awemeId" class="recent-row">
-          <button class="recent-title" @click="drawerId = v.awemeId">{{ cleanTitle(v.title) }}</button>
-          <span class="recent-time t-tiny">{{ relDays(v.publishAt) }}</span>
-          <span class="recent-play num">{{ num(v.metrics.playCount) }}</span>
-          <span class="recent-hook">
-            <span class="t-tiny">5 秒</span>
-            <span class="num" :data-low="(hookOf(v.awemeId) ?? 1) < 0.45">{{ pct(hookOf(v.awemeId), 0) }}</span>
+    <!-- ② 动作：全页唯一一张卡，也是唯一要求你动手的地方 -->
+    <section v-if="leadAction" class="todo">
+      <p class="kicker accent">先做这一件</p>
+      <h2 class="todo-title">{{ leadAction.title }}</h2>
+      <p class="todo-detail">{{ leadAction.detail }}</p>
+
+      <div class="todo-foot">
+        <button v-if="restActions.length" class="link" @click="showRest = !showRest">
+          {{ showRest ? '收起' : `另外 ${restActions.length} 条` }}
+        </button>
+        <button class="link" @click="open(focusVideo?.awemeId)">
+          {{ focusTitle ? '完整诊断 →' : '去同步 →' }}
+        </button>
+      </div>
+
+      <ul v-if="showRest" class="todo-rest">
+        <li v-for="a in restActions" :key="a.title">
+          <span class="rest-title">{{ a.title }}</span>
+          <span class="rest-detail">{{ a.detail }}</span>
+        </li>
+      </ul>
+    </section>
+
+    <!-- ③ 账目：三个次要分数压成一行，只有一条分隔线 -->
+    <section class="ledger">
+      <div class="ledger-items">
+        <span v-for="it in ledger" :key="it.label" class="ledger-item">
+          {{ it.label }} <b class="num">{{ it.value }}</b>
+        </span>
+      </div>
+      <RouterLink v-if="pendingNotes" to="/compliance" class="ledger-link">另有 {{ pendingNotes }} 条提醒 →</RouterLink>
+    </section>
+
+    <!-- ④ 作品：安静的一行行 -->
+    <section class="recent">
+      <div class="recent-head">
+        <p class="kicker">最近作品</p>
+        <RouterLink to="/videos" class="link">全部 {{ videos.length }} 条 →</RouterLink>
+      </div>
+
+      <p v-if="!videos.length" class="recent-empty">同步后这里会出现作品的播放与留存。</p>
+
+      <button v-for="v in videos.slice(0, 4)" :key="v.awemeId" class="recent-row" @click="open(v.awemeId)">
+        <span class="recent-title">{{ cleanTitle(v.title) }}</span>
+        <span class="recent-meta">
+          <span>{{ relDays(v.publishAt) }}</span>
+          <span class="sep">·</span>
+          <span class="num">{{ num(v.metrics.playCount) }} 播放</span>
+          <span class="sep">·</span>
+          <span class="num" :data-low="(hookOf(v.awemeId) ?? 1) < 0.45">
+            5 秒 {{ pct(hookOf(v.awemeId), 0) }}
           </span>
+        </span>
+      </button>
+
+      <div class="recent-foot">
+        <p class="kicker">近 14 天播放</p>
+        <div class="sparks">
+          <span v-for="(p, i) in trendBars" :key="i" class="spark" :style="{ height: p }" />
         </div>
       </div>
     </section>
@@ -249,417 +266,318 @@ function hookOf(id: string): number | null {
 .dash {
   display: flex;
   flex-direction: column;
-  gap: 26px;
-  max-width: 1180px;
+  gap: 30px;
+  max-width: 960px;
+  margin: 0 auto;
 }
 
-/* ---------- 报头 ---------- */
-.masthead {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 28px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--line);
-}
-
-.eyebrow {
+.kicker {
+  font-family: var(--font-mono);
   font-size: 10.5px;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.18em;
   color: var(--muted);
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
-.accent-ink {
-  color: var(--accent-ink);
+.accent {
+  color: var(--signal);
 }
 
-.verdict-line {
-  font-size: 25px;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-
-.verdict-why {
-  margin-top: 8px;
+.link {
   font-size: 12.5px;
-  line-height: 1.7;
-  color: var(--sub);
-  max-width: 46ch;
-}
-
-.figures {
-  display: flex;
-  align-items: flex-end;
-  gap: 0;
-}
-
-.fig {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 0 18px;
-  border-left: 1px solid var(--line);
-}
-
-.fig:first-child {
-  padding-left: 0;
-  border-left: none;
-}
-
-.fig:last-child {
-  padding-right: 0;
-}
-
-.fig dt {
-  font-size: 11px;
-  color: var(--muted);
-  letter-spacing: 0.02em;
-}
-
-.fig dd {
-  font-size: 21px;
-  line-height: 1.3;
-  color: var(--ink);
-}
-
-.fig-note {
-  font-size: 10.5px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-/* ---------- 主线 + 账目 ---------- */
-.spread {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 34px;
-  align-items: start;
-}
-
-.focus {
-  border-left: 2px solid var(--accent);
-  padding: 2px 0 2px 20px;
-}
-
-.focus-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.text-link {
-  font-size: 12px;
   color: var(--sub);
   border-bottom: 1px solid transparent;
   transition: color 0.16s var(--ease), border-color 0.16s var(--ease);
 }
 
-.text-link:hover {
-  color: var(--accent-ink);
+.link:hover {
+  color: var(--accent);
   border-bottom-color: currentColor;
 }
 
-.focus-meta {
-  margin-top: 2px;
-  max-width: 100%;
-  font-size: 12px;
-  color: var(--muted);
-  letter-spacing: 0.01em;
+/* ---------- ① 判断 ---------- */
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  gap: 44px;
+  align-items: stretch;
 }
 
-.focus-verdict {
-  margin-top: 10px;
-  font-size: 17px;
-  line-height: 1.55;
+.verdict-main {
+  font-family: var(--font-serif);
+  font-size: 34px;
+  line-height: 1.26;
+  letter-spacing: -0.012em;
+  font-weight: 700;
   color: var(--ink);
 }
 
-.focus-cause {
-  margin-top: 8px;
-  font-size: 12.5px;
-  line-height: 1.75;
-  color: var(--sub);
-  max-width: 60ch;
-}
-
-.ribbon {
-  margin-top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.ribbon-row {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr) 38px 40px;
-  align-items: center;
-  gap: 10px;
-}
-
-.ribbon-label {
-  font-size: 11.5px;
+.verdict-sub {
+  margin-top: 10px;
+  font-size: 14px;
   color: var(--sub);
 }
 
-.ribbon-track {
-  height: 3px;
-  border-radius: 99px;
-  background: var(--surface-3);
-  overflow: hidden;
-}
-
-.ribbon-fill {
-  display: block;
-  height: 100%;
-  border-radius: 99px;
-  background: var(--accent);
-}
-
-.ribbon-val {
-  font-size: 11.5px;
-  color: var(--ink-2);
-  text-align: right;
-}
-
-.ribbon-drop {
-  font-size: 10.5px;
-  color: var(--bad);
-  text-align: right;
-}
-
-.ribbon-note {
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--warn);
-  line-height: 1.6;
-}
-
-.acts {
-  margin-top: 18px;
+.compare {
+  margin-top: 24px;
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: stretch;
+  gap: 26px;
+  padding: 18px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  width: fit-content;
+  min-width: 340px;
 }
 
-.act {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-}
-
-.act-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  margin-top: 6px;
-  background: var(--muted);
-}
-
-.act[data-lead='true'] .act-dot {
-  background: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.act-body {
+.cmp {
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 
-.act-title {
-  font-size: 13.5px;
+.cmp-num {
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.1;
   color: var(--ink);
-  line-height: 1.55;
 }
 
-.act-detail {
-  font-size: 12px;
-  color: var(--sub);
-  line-height: 1.7;
+.cmp-label {
+  font-size: 11.5px;
+  color: var(--muted);
 }
 
-.verify {
-  margin-top: 16px;
+.cmp-mid {
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: 12px;
-  line-height: 1.65;
-  color: var(--good);
-}
-
-.verify :deep(svg) {
-  margin-top: 2px;
-  flex: none;
-}
-
-/* ---------- 账目 ---------- */
-.ledger {
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 22px 0;
   border-left: 1px solid var(--line);
-  padding-left: 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  border-right: 1px solid var(--line);
 }
 
-.score {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+.cmp-ratio {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--signal);
 }
 
-.score-num {
-  font-size: 30px;
-  line-height: 1;
-  color: var(--ink);
-}
-
-.score-den {
-  font-size: 12px;
+.cmp-ratio-label {
+  font-size: 11px;
   color: var(--muted);
 }
 
-.score-grade {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--sub);
+.why {
+  margin-top: 22px;
+  font-size: 14px;
+  line-height: 1.9;
+  color: var(--ink-2);
 }
 
-.dims {
+/* ---------- ① 凭据 ---------- */
+.evidence {
+  padding-top: 2px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.dim {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) 44px;
-  align-items: center;
-  gap: 10px;
-}
-
-.dim-label {
-  font-size: 11.5px;
-  color: var(--sub);
-}
-
-.dim-track {
-  height: 3px;
-  border-radius: 99px;
-  background: var(--surface-3);
-  overflow: hidden;
-}
-
-.dim-fill {
-  display: block;
   height: 100%;
-  border-radius: 99px;
-  background: var(--ink-2);
-  opacity: 0.55;
 }
 
-.dim-val {
-  font-size: 11.5px;
-  color: var(--ink-2);
-  text-align: right;
-}
-
-.dim-max {
-  color: var(--muted);
-}
-
-.ledger-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--sub);
-}
-
-.ledger-line b {
-  color: var(--ink);
-  font-size: 13px;
-}
-
-.dot {
-  color: var(--line-strong);
-}
-
-.others {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.others .eyebrow,
-.trend .eyebrow {
-  margin-bottom: 2px;
-}
-
-.other {
-  font-size: 12px;
-  color: var(--ink-2);
-  line-height: 1.55;
-}
-
-.trend {
+.ev-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.ledger-links {
-  display: flex;
-  gap: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-/* ---------- 底账 ---------- */
-.footer {
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
-}
-
-.recent-head {
-  margin-bottom: 4px;
-}
-
-.recent-row {
+.ev {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 56px 62px 62px;
+  grid-template-columns: 66px minmax(0, 1fr) 14px;
   align-items: center;
-  gap: 14px;
-  padding: 9px 0;
+  gap: 12px;
+  padding: 13px 0;
   border-bottom: 1px solid var(--line);
 }
 
-.recent-row:last-child {
-  border-bottom: none;
+.ev:first-child {
+  border-top: 1px solid var(--line);
 }
 
-.recent-labels {
-  padding: 0 0 6px;
-  border-bottom: none;
+.ev-num {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.15;
 }
 
-.recent-labels span {
-  text-align: right;
+.ev-num[data-empty='true'] {
+  color: var(--muted);
 }
 
-.recent-labels span:first-child {
+.ev-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ev-label {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.ev-bench {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ev-ok {
+  color: var(--good);
+}
+
+.ev-note {
+  margin-top: 20px;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--ink-2);
+}
+
+.ev-more {
+  display: inline-block;
+  margin-top: auto;
+  padding-top: 16px;
+  font-size: 12.5px;
+  color: var(--sub);
+}
+
+.ev-more:hover {
+  color: var(--accent-ink);
+}
+
+/* ---------- ② 动作 ---------- */
+.todo {
+  padding: 24px 26px 20px 26px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--signal);
+}
+
+.todo-title {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  line-height: 1.45;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.todo-detail {
+  margin-top: 9px;
+  font-size: 13.5px;
+  line-height: 1.8;
+  color: var(--sub);
+}
+
+.todo-foot {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.todo-rest {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.todo-rest li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rest-title {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.rest-detail {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--sub);
+}
+
+/* ---------- ③ 账目 ---------- */
+.ledger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.ledger-items {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  font-size: 12.5px;
+  color: var(--sub);
+}
+
+.ledger-item b {
+  margin-left: 5px;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.ledger-link {
+  font-size: 12.5px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+.ledger-link:hover {
+  color: var(--accent-ink);
+}
+
+/* ---------- ④ 作品 ---------- */
+.recent-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.recent-empty {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 10px 0;
+}
+
+.recent-row {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
   text-align: left;
 }
 
 .recent-title {
-  text-align: left;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--ink-2);
   line-height: 1.5;
   overflow: hidden;
@@ -668,63 +586,72 @@ function hookOf(id: string): number | null {
   transition: color 0.16s var(--ease);
 }
 
-.recent-title:hover {
+.recent-row:hover .recent-title {
   color: var(--accent-ink);
 }
 
-.recent-time {
-  text-align: right;
-}
-
-.recent-play {
-  font-size: 12.5px;
-  color: var(--ink-2);
-  text-align: right;
-}
-
-.recent-hook {
+.recent-meta {
   display: flex;
   align-items: baseline;
-  justify-content: flex-end;
-  gap: 5px;
-}
-
-.recent-hook .num {
+  gap: 7px;
+  flex: none;
   font-size: 12.5px;
-  color: var(--ink-2);
+  color: var(--muted);
 }
 
-.recent-hook .num[data-low='true'] {
+.recent-meta .sep {
+  color: var(--line-strong);
+}
+
+.recent-meta .num[data-low='true'] {
   color: var(--warn);
 }
 
+.recent-foot {
+  margin-top: 18px;
+}
+
+/* 14 根竖条：收窄成一段刻度，不拉满整行 */
+.sparks {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 34px;
+  width: 268px;
+}
+
+.spark {
+  flex: 1;
+  min-width: 0;
+  border-radius: 1.5px;
+  background: var(--line-strong);
+}
+
+.spark:last-child {
+  background: var(--accent);
+  opacity: 0.45;
+}
+
 /* ---------- 自适应 ---------- */
-@media (max-width: 1080px) {
-  .masthead {
+@media (max-width: 900px) {
+  .head {
     grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    gap: 16px;
+    gap: 26px;
   }
 
-  .figures {
-    flex-wrap: wrap;
-    row-gap: 12px;
+  .evidence {
+    padding-top: 0;
   }
 
-  .fig:first-child {
-    padding-left: 0;
-  }
-
-  .spread {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
+  .compare {
+    width: 100%;
+    min-width: 0;
   }
 
   .ledger {
-    border-left: none;
-    border-top: 1px solid var(--line);
-    padding-left: 0;
-    padding-top: 20px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
 }
 </style>

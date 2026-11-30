@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { appState, notify, saveSettings, refreshMeta } from '../composables/useApp'
 import { api } from '../api'
 import Panel from '../components/Panel.vue'
@@ -77,6 +77,76 @@ async function clearData(): Promise<void> {
   notify('本地数据已清空')
   await refreshMeta()
 }
+
+/* ---------- 手动检测更新 ----------
+   启动时的自动检查可能因为网络问题悄悄失败，用户需要一个能自己按的地方。 */
+const upd = reactive<{ status: string; message: string; percent?: number }>({ status: 'idle', message: '' })
+const checking = ref(false)
+let offUpdate: (() => void) | undefined
+
+const updHint = computed(() => {
+  switch (upd.status) {
+    case 'checking':
+      return '正在连接更新源…'
+    case 'none':
+      return '已是最新版本'
+    case 'available':
+      return upd.message || '发现新版本，正在后台下载'
+    case 'downloading':
+      return `正在下载 ${upd.percent ? upd.percent.toFixed(0) : 0}%，可以先用着，完成后提示重启`
+    case 'downloaded':
+      return upd.message || '新版本已下载，重启后生效'
+    case 'error':
+      return upd.message || '检测失败，检查网络后重试'
+    case 'dev':
+      return '开发模式下不检查更新'
+    default:
+      return '检测一次，看更新源上有没有新版本'
+  }
+})
+
+const updTone = computed(() => {
+  if (upd.status === 'error') return 'tone-bad'
+  if (upd.status === 'none' || upd.status === 'downloaded') return 'tone-good'
+  return ''
+})
+
+onMounted(async () => {
+  try {
+    const s = await api.updateStatus()
+    upd.status = s.status
+    upd.message = s.message
+  } catch {
+    /* 拿不到就保持 idle，不影响按钮可用 */
+  }
+  offUpdate = api.onUpdateStatus?.((p) => {
+    upd.status = p.status
+    upd.message = p.message
+    upd.percent = p.percent
+    if (p.status !== 'checking') checking.value = false
+  })
+})
+
+onUnmounted(() => offUpdate?.())
+
+async function checkUpdate(): Promise<void> {
+  if (checking.value) return
+  checking.value = true
+  try {
+    const res = await api.checkUpdate()
+    upd.status = res.status
+    upd.message = res.message
+  } catch (err) {
+    upd.status = 'error'
+    upd.message = err instanceof Error ? err.message : String(err)
+  } finally {
+    checking.value = false
+  }
+}
+
+async function installNow(): Promise<void> {
+  await api.installUpdate()
+}
 </script>
 
 <template>
@@ -116,6 +186,22 @@ async function clearData(): Promise<void> {
         <div class="kv">
           <span class="t-tiny">更新源</span>
           <span class="mono truncate">{{ settings?.updateFeed }}</span>
+        </div>
+
+        <div class="upd">
+          <div class="col gap-1 grow">
+            <span class="t-body">
+              当前版本 <b class="mono">v{{ appState.meta?.version ?? '—' }}</b>
+            </span>
+            <span class="t-tiny" :class="updTone">{{ updHint }}</span>
+          </div>
+          <button v-if="upd.status === 'downloaded'" class="btn btn-primary btn-sm" @click="installNow">
+            重启并安装
+          </button>
+          <button v-else class="btn btn-sm" :disabled="checking || upd.status === 'downloading'" @click="checkUpdate">
+            <Icon name="sync" :size="13" />
+            {{ checking || upd.status === 'checking' ? '检测中' : '检测更新' }}
+          </button>
         </div>
       </Panel>
 
@@ -261,6 +347,29 @@ async function clearData(): Promise<void> {
 .note {
   margin-top: 10px;
   line-height: 1.7;
+}
+
+/* 手动检测更新：与上面几行同一条竖线里，靠一条分线隔开 */
+.upd {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.upd .mono {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.tone-good {
+  color: var(--good);
+}
+
+.tone-bad {
+  color: var(--bad);
 }
 
 @media (max-width: 1150px) {

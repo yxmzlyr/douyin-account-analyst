@@ -10,7 +10,7 @@ import Connect from './views/Connect.vue'
 import SettingsView from './views/SettingsView.vue'
 
 export const routes = [
-  { path: '/', name: 'dashboard', component: Dashboard, meta: { title: '概览', desc: '今天的账号体检结果与优先动作' } },
+  { path: '/', name: 'dashboard', component: Dashboard, meta: { title: '概览', desc: '' } },
   { path: '/videos', name: 'videos', component: Videos, meta: { title: '作品数据', desc: '逐条拆解，按指标定位问题' } },
   { path: '/diagnose', name: 'diagnose', component: Diagnose, meta: { title: '前 5 秒诊断', desc: '从 2 秒跳出到完播，找出人是在第几秒走的' } },
   { path: '/weight', name: 'weight', component: WeightView, meta: { title: '账号权重', desc: '六个支点，解释分数是怎么来的' } },

@@ -106,7 +106,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="shell">
+  <div class="shell" :class="{ 'shell-paper': route.path === '/' }">
     <aside class="rail">
       <div class="brand" title="账号分析工作台">
         <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -137,8 +137,8 @@ onMounted(async () => {
     </aside>
 
     <div class="main">
-      <header class="topbar">
-        <div class="col grow">
+      <header class="topbar" :class="{ 'theme-editorial': route.path === '/', 'topbar-page': route.path === '/' }">
+        <div class="col grow" :class="{ 'head-gone': route.path === '/' }">
           <h1 class="t-title">{{ title }}</h1>
           <p class="t-sub">{{ desc }}</p>
         </div>
@@ -184,7 +184,7 @@ onMounted(async () => {
             </Transition>
           </div>
           <span class="t-tiny sync-time">{{ fmtTime(lastSync) }}</span>
-          <button class="btn" :disabled="appState.syncing" @click="doSync">
+          <button class="btn" :class="{ 'btn-primary': route.path === '/' }" :disabled="appState.syncing" @click="doSync">
             <Icon name="sync" :size="15" :class="{ spin: appState.syncing }" />
             {{ appState.syncing ? '同步中' : '同步数据' }}
           </button>
@@ -241,16 +241,22 @@ onMounted(async () => {
   overflow: hidden;
 }
 
+/* 概览页整屏换成纸色，其余页面保持原底色 */
+.shell-paper {
+  background: var(--paper);
+}
+
 /* ---------- 左侧导航 ---------- */
+/* 导航是"目录"不是"侧边栏"：无底色、无高亮块，当前页只留一条红线 */
 .rail {
-  width: 88px;
+  width: 92px;
   flex: none;
-  background: #fbfbfd;
+  background: transparent;
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 18px 8px 12px;
+  padding: 20px 10px 14px;
 }
 
 .brand {
@@ -262,9 +268,10 @@ onMounted(async () => {
 }
 
 .brand-text {
-  font-size: 10.5px;
+  font-family: var(--font-serif);
+  font-size: 11px;
   color: var(--sub);
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
 }
 
 .nav {
@@ -281,33 +288,33 @@ onMounted(async () => {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 9px 0 8px;
-  border-radius: 11px;
-  color: var(--sub);
+  padding: 10px 0 9px;
+  border-radius: 0;
+  color: var(--muted);
   font-size: 11.5px;
-  transition: background 0.18s var(--ease), color 0.18s var(--ease);
+  transition: color 0.16s var(--ease);
 }
 
 .nav-item:hover {
-  background: #f1f3f8;
+  background: transparent;
   color: var(--ink-2);
 }
 
 .nav-item.active {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: transparent;
+  color: var(--ink);
 }
 
 .nav-item.active::before {
   content: '';
   position: absolute;
-  left: -8px;
+  left: -10px;
   top: 50%;
   transform: translateY(-50%);
-  width: 3px;
-  height: 18px;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
+  width: 2px;
+  height: 15px;
+  border-radius: 0 2px 2px 0;
+  background: var(--signal);
 }
 
 .rail-foot {
@@ -330,6 +337,18 @@ onMounted(async () => {
   gap: 24px;
   padding: 24px 32px 16px;
   flex: none;
+}
+
+/* 概览页顶栏：与内容左右边缘对齐，标题让位给 34px 判断句 */
+.topbar-page {
+  width: 100%;
+  max-width: 1024px;
+  margin: 0 auto;
+  padding: 18px 32px 10px;
+}
+
+.head-gone {
+  display: none;
 }
 
 .sync-time {

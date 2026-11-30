@@ -50,3 +50,20 @@
   --font-num: "Segoe UI", "Roboto Mono", "SF Mono", ui-monospace, monospace;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
+
+/* ------------------------------------------------------------------
+   新增变量：不改变旧页面观感，只供 .theme-editorial 作用域与全局外壳使用
+   ------------------------------------------------------------------ */
+:root {
+  --font-serif: Georgia, "Times New Roman", "Songti SC", "SimSun", "Noto Serif SC", serif;
+  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, "SF Mono", monospace;
+
+  /* 红笔：只出现在导航当前页短线与概览页的少数几处 */
+  --signal: #b5342a;
+  --signal-soft: #fbefed;
+}
+
+/* 概览页专用纸面色：只在这一屏使用，不影响其余页面 */
+:root {
+  --paper: #f7f5f1;
+}
