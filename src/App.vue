@@ -106,14 +106,14 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="shell" :class="{ 'shell-paper': route.path === '/' }">
+  <div class="shell">
     <aside class="rail">
       <div class="brand" title="账号分析工作台">
         <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <rect x="2.5" y="18" width="5" height="11" rx="1.6" fill="#3457d5" opacity="0.35" />
-          <rect x="10" y="12" width="5" height="17" rx="1.6" fill="#3457d5" opacity="0.62" />
-          <rect x="17.5" y="6" width="5" height="23" rx="1.6" fill="#3457d5" />
-          <circle cx="26" cy="9" r="3.2" stroke="#0e9f6e" stroke-width="1.6" />
+          <rect x="2.5" y="18" width="5" height="11" rx="1.2" fill="#b5342a" opacity="0.32" />
+          <rect x="10" y="12" width="5" height="17" rx="1.2" fill="#b5342a" opacity="0.58" />
+          <rect x="17.5" y="6" width="5" height="23" rx="1.2" fill="#b5342a" />
+          <circle cx="26" cy="9" r="3.2" stroke="#1c1b19" stroke-width="1.4" />
         </svg>
         <span class="brand-text">账号分析</span>
       </div>
@@ -137,7 +137,7 @@ onMounted(async () => {
     </aside>
 
     <div class="main">
-      <header class="topbar" :class="{ 'theme-editorial': route.path === '/', 'topbar-page': route.path === '/' }">
+      <header class="topbar" :class="{ 'topbar-page': route.path === '/' }">
         <div class="col grow" :class="{ 'head-gone': route.path === '/' }">
           <h1 class="t-title">{{ title }}</h1>
           <p class="t-sub">{{ desc }}</p>
@@ -184,7 +184,7 @@ onMounted(async () => {
             </Transition>
           </div>
           <span class="t-tiny sync-time">{{ fmtTime(lastSync) }}</span>
-          <button class="btn" :class="{ 'btn-primary': route.path === '/' }" :disabled="appState.syncing" @click="doSync">
+          <button class="btn btn-primary" :disabled="appState.syncing" @click="doSync">
             <Icon name="sync" :size="15" :class="{ spin: appState.syncing }" />
             {{ appState.syncing ? '同步中' : '同步数据' }}
           </button>
@@ -239,11 +239,6 @@ onMounted(async () => {
   display: flex;
   height: 100vh;
   overflow: hidden;
-}
-
-/* 概览页整屏换成纸色，其余页面保持原底色 */
-.shell-paper {
-  background: var(--paper);
 }
 
 /* ---------- 左侧导航 ---------- */
@@ -362,7 +357,7 @@ onMounted(async () => {
 }
 
 .demo-chip:hover {
-  background: #fbeccf;
+  background: var(--warn-soft);
 }
 
 /* ---------- 账号切换 ---------- */
@@ -376,7 +371,7 @@ onMounted(async () => {
   gap: 7px;
   height: 32px;
   padding: 0 10px 0 4px;
-  border-radius: 99px;
+  border-radius: var(--radius);
   border: 1px solid var(--line-strong);
   background: var(--surface);
   max-width: 190px;
@@ -384,8 +379,8 @@ onMounted(async () => {
 }
 
 .account-pill:hover {
-  border-color: #cfd5e0;
-  background: #fdfdff;
+  border-color: var(--ink-2);
+  background: var(--surface);
 }
 
 .account-pill.busy {
@@ -395,9 +390,9 @@ onMounted(async () => {
 .pill-avatar {
   width: 24px;
   height: 24px;
-  border-radius: 50%;
-  background: linear-gradient(145deg, #3457d5, #6f8bf0);
-  color: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: #fdfcfa;
   font-size: 11.5px;
   display: grid;
   place-items: center;
@@ -414,7 +409,7 @@ onMounted(async () => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #c9ced6;
+  background: var(--line-strong);
   flex: none;
 }
 
@@ -434,7 +429,7 @@ onMounted(async () => {
   width: 268px;
   padding: 8px;
   background: var(--surface);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-3);
   z-index: 40;
@@ -451,7 +446,7 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   text-align: left;
   transition: background 0.16s var(--ease);
 }
@@ -461,15 +456,15 @@ onMounted(async () => {
 }
 
 .menu-item.active {
-  background: var(--accent-soft);
+  background: var(--surface-3);
 }
 
 .menu-avatar {
   width: 30px;
   height: 30px;
-  border-radius: 9px;
-  background: linear-gradient(145deg, #3457d5, #6f8bf0);
-  color: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: #fdfcfa;
   font-size: 13px;
   display: grid;
   place-items: center;
@@ -477,7 +472,7 @@ onMounted(async () => {
 }
 
 .menu-avatar.off {
-  background: #dfe3ea;
+  background: var(--surface-4);
   color: var(--sub);
 }
 
@@ -510,7 +505,7 @@ onMounted(async () => {
 .update-strip {
   margin: 0 32px 8px;
   padding: 8px 12px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   font-size: 12.5px;
   display: flex;
   align-items: center;
@@ -590,11 +585,11 @@ onMounted(async () => {
   bottom: 28px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(22, 24, 29, 0.92);
-  color: #fff;
+  background: rgba(28, 27, 25, 0.94);
+  color: #fdfcfa;
   font-size: 13px;
   padding: 9px 16px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   box-shadow: var(--shadow-3);
   z-index: 60;
   max-width: 520px;

@@ -13,7 +13,7 @@ const sorted = computed(() => [...(weight.value?.dimensions ?? [])].sort((a, b) 
 function scoreColor(score: number, max: number): string {
   const r = score / max
   if (r >= 0.8) return 'var(--good)'
-  if (r >= 0.6) return 'var(--accent)'
+  if (r >= 0.6) return 'var(--good-mid)'
   if (r >= 0.4) return 'var(--warn)'
   return 'var(--bad)'
 }
@@ -201,14 +201,14 @@ const gradeHint = computed(() => {
 
 .track {
   height: 5px;
-  border-radius: 99px;
+  border-radius: 2px;
   background: var(--surface-3);
   overflow: hidden;
 }
 
 .fill {
   height: 100%;
-  border-radius: 99px;
+  border-radius: 2px;
   transition: width 0.6s var(--ease);
   opacity: 0.85;
 }

@@ -14,7 +14,7 @@ const offset = computed(() => circumference.value * (1 - ratio.value))
 
 const color = computed(() => {
   if (ratio.value >= 0.85) return 'var(--good)'
-  if (ratio.value >= 0.7) return 'var(--accent)'
+  if (ratio.value >= 0.7) return 'var(--good-mid)'
   if (ratio.value >= 0.55) return 'var(--warn)'
   return 'var(--bad)'
 })
@@ -23,7 +23,7 @@ const color = computed(() => {
 <template>
   <div class="ring" :style="{ width: size + 'px' }">
     <svg :width="size" :height="size" :viewBox="`0 0 ${size} ${size}`">
-      <circle :cx="size / 2" :cy="size / 2" :r="radius" fill="none" stroke="#f1f3f6" :stroke-width="9" />
+      <circle :cx="size / 2" :cy="size / 2" :r="radius" fill="none" stroke="var(--line)" :stroke-width="9" />
       <circle
         :cx="size / 2"
         :cy="size / 2"

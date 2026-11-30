@@ -31,7 +31,7 @@ withDefaults(defineProps<{ title?: string; desc?: string; padded?: boolean; hove
 }
 
 .accent {
-  background: linear-gradient(180deg, #fbfcff 0%, #ffffff 60%);
+  background: var(--surface);
 }
 
 .head {

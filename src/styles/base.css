@@ -18,24 +18,31 @@ body {
   color: var(--ink);
   font-family: var(--font);
   font-size: 14px;
-  line-height: 1.62;
+  line-height: 1.65;
   font-weight: 400;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-/* 全局禁止粗体：层级靠字号、颜色、留白表达 */
+/* 标题用衬线，读起来像话；正文与表格用无衬线，扫得快。
+   字重放开给 b/strong/th，其余仍靠字号、颜色、留白分层。 */
 h1,
 h2,
 h3,
 h4,
 h5,
-h6,
-b,
-strong,
-th {
+h6 {
   font-weight: 400;
   margin: 0;
+}
+
+b,
+strong {
+  font-weight: 600;
+}
+
+th {
+  font-weight: 500;
 }
 
 p {
@@ -66,13 +73,14 @@ select {
 }
 
 ::selection {
-  background: var(--accent-soft);
+  background: var(--signal-soft);
+  color: var(--signal);
 }
 
 /* 细型滚动条，预留槽位避免布局抖动 */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #d6dae2 transparent;
+  scrollbar-color: #d8d3c8 transparent;
 }
 
 ::-webkit-scrollbar {
@@ -85,14 +93,14 @@ select {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d9dde4;
+  background: #dcd7cc;
   border-radius: 99px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #c3c9d3;
+  background: #c9c3b6;
   background-clip: content-box;
 }
 
@@ -134,22 +142,36 @@ select {
 .gap-5 { gap: var(--gap-5); }
 .gap-6 { gap: var(--gap-6); }
 
-/* ---------- 文字 ---------- */
+/* ---------- 文字 ----------
+   五档，没有中间层：34 / 24 / 17 / 14 / 12.5 / 11.5 */
 .t-title {
-  font-size: 22px;
-  line-height: 1.35;
-  letter-spacing: -0.015em;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+
+.t-display {
+  font-family: var(--font-serif);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.26;
+  letter-spacing: -0.012em;
   color: var(--ink);
 }
 
 .t-section {
-  font-size: 15px;
-  line-height: 1.5;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.45;
   color: var(--ink);
 }
 
 .t-body {
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 
@@ -162,6 +184,14 @@ select {
   font-size: 11.5px;
   color: var(--muted);
   letter-spacing: 0.02em;
+}
+
+/* 小标签：字距拉开的小字，用作区块眉头 */
+.t-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  color: var(--muted);
 }
 
 .num {
@@ -188,22 +218,21 @@ select {
   overflow: hidden;
 }
 
-/* ---------- 表面 ---------- */
+/* ---------- 表面 ----------
+   纸上放一张白纸：只描边，不投影。 */
 .card {
   background: var(--surface);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-1);
-  border: 1px solid rgba(233, 236, 241, 0.9);
-  transition: box-shadow 0.22s var(--ease), transform 0.22s var(--ease);
+  border: 1px solid var(--line);
+  transition: border-color 0.18s var(--ease);
 }
 
 .card-pad {
-  padding: var(--gap-5);
+  padding: var(--gap-4);
 }
 
 .card-hover:hover {
-  box-shadow: var(--shadow-2);
-  transform: translateY(-1px);
+  border-color: var(--line-strong);
 }
 
 .inset {
@@ -218,14 +247,15 @@ select {
   margin: var(--gap-4) 0;
 }
 
-/* ---------- 标签 ---------- */
+/* ---------- 标签 ----------
+   方角，不用胶囊。 */
 .tag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: 99px;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
   font-size: 11.5px;
   color: var(--sub);
   background: var(--surface-3);
@@ -235,7 +265,7 @@ select {
 .tag-good { color: var(--good); background: var(--good-soft); }
 .tag-warn { color: var(--warn); background: var(--warn-soft); }
 .tag-bad { color: var(--bad); background: var(--bad-soft); }
-.tag-accent { color: var(--accent-ink); background: var(--accent-soft); }
+.tag-accent { color: var(--ink); background: var(--surface-3); }
 
 /* ---------- 按钮 ---------- */
 .btn {
@@ -244,42 +274,42 @@ select {
   justify-content: center;
   gap: 7px;
   height: 34px;
-  padding: 0 14px;
-  border-radius: 9px;
+  padding: 0 15px;
+  border-radius: var(--radius);
   font-size: 13px;
   color: var(--ink-2);
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease),
-    box-shadow 0.18s var(--ease), transform 0.18s var(--ease);
+  transition: background 0.16s var(--ease), border-color 0.16s var(--ease), color 0.16s var(--ease);
   white-space: nowrap;
 }
 
 .btn:hover {
-  border-color: #cfd5e0;
-  background: #fdfdff;
+  border-color: var(--ink-2);
+  color: var(--ink);
 }
 
 .btn:active {
-  transform: translateY(1px);
+  transform: translateY(0.5px);
 }
 
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: not-allowed;
   transform: none;
 }
 
+/* 主操作：墨底白字。一屏最多一个。 */
 .btn-primary {
-  color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 1px 2px rgba(52, 87, 213, 0.24);
+  color: #fdfcfa;
+  background: var(--ink);
+  border-color: var(--ink);
 }
 
 .btn-primary:hover {
-  background: #2c4cc4;
-  border-color: #2c4cc4;
+  background: #000;
+  border-color: #000;
+  color: #fff;
 }
 
 .btn-ghost {
@@ -291,13 +321,14 @@ select {
 .btn-ghost:hover {
   background: var(--surface-3);
   border-color: transparent;
+  color: var(--ink);
 }
 
 .btn-sm {
   height: 28px;
   padding: 0 10px;
   font-size: 12.5px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 /* ---------- 表单 ---------- */
@@ -305,11 +336,11 @@ select {
   width: 100%;
   height: 36px;
   padding: 0 11px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
-  transition: border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+  transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
   outline: none;
 }
 
@@ -318,24 +349,24 @@ select {
 }
 
 .field:hover {
-  border-color: #cfd5e0;
+  border-color: #c4beaf;
 }
 
 .field:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(52, 87, 213, 0.1);
+  border-color: var(--ink-2);
+  box-shadow: 0 0 0 3px rgba(28, 27, 25, 0.06);
 }
 
 textarea.field {
   height: auto;
-  padding: 9px 11px;
-  line-height: 1.6;
+  padding: 10px 11px;
+  line-height: 1.7;
   resize: vertical;
 }
 
 select.field {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b6862' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 11px center;
   padding-right: 30px;
@@ -343,10 +374,10 @@ select.field {
 
 /* ---------- 状态 ---------- */
 .skeleton {
-  background: linear-gradient(90deg, #eef0f4 25%, #f6f7f9 37%, #eef0f4 63%);
+  background: linear-gradient(90deg, #eae6dd 25%, #f3f0e9 37%, #eae6dd 63%);
   background-size: 400% 100%;
   animation: shimmer 1.4s ease infinite;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 @keyframes shimmer {

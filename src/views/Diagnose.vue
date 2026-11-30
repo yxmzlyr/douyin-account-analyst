@@ -272,7 +272,7 @@ const verdictDesc = computed(() => {
 
 .path-box[data-last='true'] {
   background: var(--accent-soft);
-  border-color: rgba(52, 87, 213, 0.14);
+  border-color: var(--accent);
 }
 
 .path-num {
@@ -326,31 +326,39 @@ const verdictDesc = computed(() => {
 .sample-warn {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
-  margin-top: 12px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: var(--warn-soft);
-  border: 1px solid rgba(184, 122, 22, 0.22);
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--warn);
   color: var(--ink-2);
   font-size: 12.5px;
-  line-height: 1.65;
+  line-height: 1.7;
 }
 
 .sample-warn[data-level='insufficient'] {
-  background: var(--bad-soft);
-  border-color: rgba(207, 64, 64, 0.2);
+  background: var(--surface-2);
+  border-color: var(--line);
+  border-left-color: var(--bad);
 }
 
 .sample-warn em {
   font-style: normal;
   color: var(--ink);
+  font-weight: 600;
   margin-right: 6px;
 }
 
 .sample-warn :deep(svg) {
-  margin-top: 2px;
+  margin-top: 3px;
   flex: none;
+  color: var(--warn);
+}
+
+.sample-warn[data-level='insufficient'] :deep(svg) {
+  color: var(--bad);
 }
 
 .verify-line {

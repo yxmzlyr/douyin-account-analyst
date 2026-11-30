@@ -340,7 +340,7 @@ async function installNow(): Promise<void> {
 
 .btn-danger {
   color: var(--bad);
-  border-color: rgba(207, 64, 64, 0.4);
+  border-color: var(--bad);
   background: var(--bad-soft);
 }
 

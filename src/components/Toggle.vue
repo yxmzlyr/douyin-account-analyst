@@ -22,7 +22,7 @@ const emit = defineEmits<{ 'update:modelValue': [boolean] }>()
   width: 38px;
   height: 22px;
   border-radius: 99px;
-  background: #e3e6ec;
+  background: var(--line-strong);
   padding: 2px;
   transition: background 0.2s var(--ease);
   flex: none;
@@ -37,8 +37,8 @@ const emit = defineEmits<{ 'update:modelValue': [boolean] }>()
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.18);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(28, 27, 25, 0.2);
   transition: transform 0.2s var(--ease);
 }
 

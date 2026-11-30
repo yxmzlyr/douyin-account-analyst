@@ -303,16 +303,17 @@ async function checkUpdate(): Promise<void> {
 }
 
 .prow.on {
-  background: #fbfcff;
-  border-color: rgba(52, 87, 213, 0.18);
+  background: var(--surface);
+  border-color: var(--line-strong);
+  box-shadow: inset 2px 0 0 var(--ink);
 }
 
 .pavatar {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: linear-gradient(145deg, #3457d5, #6f8bf0);
-  color: #fff;
+  background: var(--ink);
+  color: #fdfcfa;
   font-size: 14px;
   display: grid;
   place-items: center;
@@ -320,7 +321,7 @@ async function checkUpdate(): Promise<void> {
 }
 
 .pavatar.off {
-  background: #dfe3ea;
+  background: var(--surface-4);
   color: var(--sub);
 }
 
@@ -331,7 +332,7 @@ async function checkUpdate(): Promise<void> {
 
 .btn-danger {
   color: var(--bad);
-  border-color: rgba(207, 64, 64, 0.4);
+  border-color: var(--bad);
   background: var(--bad-soft);
 }
 
@@ -348,7 +349,7 @@ async function checkUpdate(): Promise<void> {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #c9ced6;
+  background: var(--line-strong);
   flex: none;
 }
 
@@ -432,7 +433,7 @@ async function checkUpdate(): Promise<void> {
   margin: 10px 0;
   padding: 10px 12px;
   border-radius: 9px;
-  background: #f7f8fa;
+  background: var(--surface-2);
   border: 1px solid var(--line);
   font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 11px;

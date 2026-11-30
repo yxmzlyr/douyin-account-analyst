@@ -107,7 +107,7 @@ const counts = computed(() => {
 }
 
 .chip:hover {
-  background: #eceff4;
+  background: var(--surface-4);
 }
 
 .chip.on {
@@ -155,24 +155,28 @@ const counts = computed(() => {
 }
 
 .k-title {
-  font-size: 14.5px;
-  line-height: 1.5;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
   letter-spacing: -0.005em;
+  color: var(--ink);
 }
 
 .insight {
-  font-size: 13px;
-  color: var(--accent-ink);
-  line-height: 1.65;
-  padding: 8px 10px;
-  background: var(--accent-soft);
-  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ink);
+  line-height: 1.7;
+  padding: 9px 11px;
+  background: var(--surface-2);
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
 .detail {
   font-size: 12.5px;
-  line-height: 1.75;
-  color: var(--ink-2);
+  line-height: 1.8;
+  color: var(--sub);
 }
 
 .action {

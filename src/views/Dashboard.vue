@@ -150,7 +150,7 @@ function open(id: string | undefined): void {
 </script>
 
 <template>
-  <div class="dash theme-editorial">
+  <div class="dash">
     <!-- ① 判断 + 凭据：一左一右各说一件事 -->
     <section class="head">
       <div class="verdict">

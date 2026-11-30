@@ -17,10 +17,10 @@ const props = withDefaults(
 
 const COLORS: Record<Level, string> = {
   good: 'var(--good)',
-  ok: 'var(--accent)',
+  ok: 'var(--good-mid)',
   warn: 'var(--warn)',
   bad: 'var(--bad)',
-  unknown: '#c9ced6'
+  unknown: 'var(--line-strong)'
 }
 
 const width = computed(() => {
@@ -64,17 +64,17 @@ const markLeft = computed(() => (props.mark === null ? null : Math.max(0, Math.m
 
 .track {
   position: relative;
-  height: 6px;
-  border-radius: 99px;
+  height: 5px;
+  border-radius: 2px;
   background: var(--surface-3);
   overflow: hidden;
 }
 
 .fill {
   height: 100%;
-  border-radius: 99px;
+  border-radius: 2px;
   transition: width 0.5s var(--ease), background 0.3s var(--ease);
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 .mark {

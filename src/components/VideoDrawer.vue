@@ -206,13 +206,14 @@ onBeforeUnmount(() => {
 }
 
 .sample-note {
-  margin: -2px 0 10px;
-  padding: 7px 10px;
-  border-radius: 9px;
-  background: var(--warn-soft);
+  margin: -2px 0 12px;
+  padding: 8px 11px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--surface-2);
+  border-left: 2px solid var(--warn);
   color: var(--ink-2);
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 1.7;
 }
 
 .nodata {
@@ -238,7 +239,7 @@ onBeforeUnmount(() => {
 .diag {
   padding: 16px;
   border-radius: var(--radius);
-  background: linear-gradient(180deg, #fbfcff, #ffffff);
+  background: var(--surface);
   border: 1px solid var(--line);
 }
 

@@ -72,13 +72,13 @@ function barWidth(v: number | null): string {
 .fill {
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, #7f9cf5 0%, #3457d5 100%);
+  background: var(--ink-2);
   opacity: 0.9;
   transition: width 0.6s var(--ease);
 }
 
 .fill[data-empty='true'] {
-  background: repeating-linear-gradient(45deg, #eceff4, #eceff4 4px, #f7f8fa 4px, #f7f8fa 8px);
+  background: var(--surface-3);
 }
 
 .note {

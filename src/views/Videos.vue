@@ -236,7 +236,7 @@ const counts = computed(() => ({
 }
 
 .row:hover {
-  background: #fcfdff;
+  background: var(--surface-2);
 }
 
 .col-title {
@@ -247,27 +247,33 @@ const counts = computed(() => ({
 }
 
 .thumb {
-  width: 54px;
-  height: 38px;
-  border-radius: 8px;
+  width: 52px;
+  height: 34px;
+  border-radius: var(--radius-sm);
   flex: none;
   display: grid;
   place-items: center;
-  font-size: 11px;
-  color: #fff;
-  background: linear-gradient(150deg, #8697d8, #3457d5);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: var(--ink-2);
+  background: var(--surface-3);
+  border: 1px solid transparent;
 }
 
 .thumb[data-level='warn'] {
-  background: linear-gradient(150deg, #d8b183, #b9761a);
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 .thumb[data-level='bad'] {
-  background: linear-gradient(150deg, #da8a8a, #cf4040);
+  background: var(--bad-soft);
+  color: var(--bad);
 }
 
 .thumb[data-level='good'] {
-  background: linear-gradient(150deg, #79c4a9, #0e9f6e);
+  background: var(--good-soft);
+  color: var(--good);
 }
 
 .title {

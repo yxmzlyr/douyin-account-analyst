@@ -1,69 +1,74 @@
 :root {
-  /* 底色与表面：三层灰度，靠明度差建立层级，不靠边框 */
-  --bg: #f5f6f8;
+  /* ---------- 底色与表面 ----------
+     编辑台方向：不是冷白，是纸。三层暖灰靠明度差分级，不用阴影堆层级。 */
+  --bg: #f7f5f1;
   --surface: #ffffff;
-  --surface-2: #fafbfc;
-  --surface-3: #f2f4f7;
+  --surface-2: #fcfbf8;
+  --surface-3: #f1eee8;
+  --surface-4: #ebe7df;
 
-  /* 文字三级 */
-  --ink: #16181d;
-  --ink-2: #4a5160;
-  --sub: #6b7280;
-  --muted: #9aa1ac;
+  /* ---------- 文字四级 ----------
+     墨色带一点暖，避开纯黑的屏幕感。 */
+  --ink: #1c1b19;
+  --ink-2: #44413b;
+  --sub: #6b6862;
+  --muted: #9c9890;
 
-  /* 分隔线：只在必须表达边界时使用 */
-  --line: #e9ecf1;
-  --line-strong: #dde1e8;
+  /* ---------- 分隔 ----------
+     纸上的线，比灰底上的线更浅、更暖。 */
+  --line: #e6e2d9;
+  --line-strong: #d8d3c8;
 
-  /* 主色与状态色：克制使用，只用于层级与状态 */
-  --accent: #3457d5;
-  --accent-ink: #2440a8;
-  --accent-soft: #eef2ff;
-  --good: #0e9f6e;
-  --good-soft: #e9f8f1;
-  --warn: #b9761a;
-  --warn-soft: #fdf4e7;
-  --bad: #cf4040;
-  --bad-soft: #fdeeee;
-  --gold: #a17530;
+  /* ---------- 强调 ----------
+     accent 是"墨"：一般的强调、链接、选中态都用它，安静且有分量。
+     signal 是"红笔"：只圈真正该动手的那一处，全站不超过三处。 */
+  --accent: #1c1b19;
+  --accent-ink: #0f0e0d;
+  --accent-soft: #f1eee8;
 
-  --radius-sm: 8px;
-  --radius: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 22px;
+  --signal: #b5342a;
+  --signal-soft: #fbefed;
 
-  --shadow-1: 0 1px 2px rgba(17, 24, 39, 0.04);
-  --shadow-2: 0 1px 2px rgba(17, 24, 39, 0.04), 0 10px 26px -14px rgba(17, 24, 39, 0.12);
-  --shadow-3: 0 2px 4px rgba(17, 24, 39, 0.05), 0 18px 42px -20px rgba(17, 24, 39, 0.18);
+  --good: #1f7a5c;
+  --good-mid: #6ba894;
+  --good-soft: #eaf4ef;
+  --warn: #96631a;
+  --warn-soft: #fbf2e4;
+  --bad: #a32b22;
+  --bad-soft: #fbebea;
 
+  --gold: #8a6535;
+
+  /* ---------- 圆角 ----------
+     纸感偏方：最大只到 10px，不用 16/22 那种"软卡片"。 */
+  --radius-sm: 4px;
+  --radius: 7px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+
+  /* ---------- 阴影 ----------
+     只留一层几乎看不见的浮起，用来区分叠在纸上的白块。 */
+  --shadow-1: 0 1px 2px rgba(28, 27, 25, 0.04);
+  --shadow-2: 0 1px 3px rgba(28, 27, 25, 0.06), 0 8px 20px -16px rgba(28, 27, 25, 0.18);
+  --shadow-3: 0 2px 6px rgba(28, 27, 25, 0.07), 0 20px 44px -28px rgba(28, 27, 25, 0.24);
+
+  /* ---------- 间距 ----------
+     六档，不再有 6/10/14 这类夹缝值。 */
   --gap-1: 4px;
   --gap-2: 8px;
   --gap-3: 12px;
-  --gap-4: 16px;
-  --gap-5: 24px;
-  --gap-6: 32px;
-  --gap-7: 48px;
+  --gap-4: 20px;
+  --gap-5: 32px;
+  --gap-6: 52px;
+  --gap-7: 80px;
 
-  /* 末位补 emoji 字族：账号签名里的表情徽章否则会渲染成方块（豆腐） */
+  /* ---------- 字体 ----------
+     正文与表格用无衬线（要扫得快），标题与数字用衬线（要读得像话）。 */
   --font: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "HarmonyOS Sans SC", "Helvetica Neue", Arial,
     "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
-  --font-num: "Segoe UI", "Roboto Mono", "SF Mono", ui-monospace, monospace;
-  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-/* ------------------------------------------------------------------
-   新增变量：不改变旧页面观感，只供 .theme-editorial 作用域与全局外壳使用
-   ------------------------------------------------------------------ */
-:root {
   --font-serif: Georgia, "Times New Roman", "Songti SC", "SimSun", "Noto Serif SC", serif;
+  --font-num: "Segoe UI", "Roboto Mono", "SF Mono", ui-monospace, monospace;
   --font-mono: "Cascadia Mono", "Consolas", ui-monospace, "SF Mono", monospace;
 
-  /* 红笔：只出现在导航当前页短线与概览页的少数几处 */
-  --signal: #b5342a;
-  --signal-soft: #fbefed;
-}
-
-/* 概览页专用纸面色：只在这一屏使用，不影响其余页面 */
-:root {
-  --paper: #f7f5f1;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
