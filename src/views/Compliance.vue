@@ -1,9 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { BoundaryHit, DeepCheckResult, Finding, Severity } from '@shared/types'
+import type { Severity } from '@shared/types'
 import { appState, notify } from '../composables/useApp'
 import { api } from '../api'
 import { SEVERITY_TAG } from '../utils/format'
+import {
+  checked,
+  checking,
+  deep,
+  deepLoading,
+  text,
+  textBoundaries,
+  textFindings
+} from '../state/complianceUi'
 import Panel from '../components/Panel.vue'
 import Ring from '../components/Ring.vue'
 import Empty from '../components/Empty.vue'
@@ -11,13 +20,6 @@ import Icon from '../components/Icon.vue'
 
 const report = computed(() => appState.bundle?.compliance ?? null)
 const tier = ref<'all' | Severity>('all')
-const text = ref('')
-const textFindings = ref<Finding[]>([])
-const textBoundaries = ref<BoundaryHit[]>([])
-const checked = ref(false)
-const checking = ref(false)
-const deep = ref<DeepCheckResult | null>(null)
-const deepLoading = ref(false)
 
 const filtered = computed(() => {
   const list = report.value?.findings ?? []

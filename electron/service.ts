@@ -104,8 +104,10 @@ export function getBundle(force = false): AnalysisBundle {
   const followerGain = hist.length >= 2 ? hist[hist.length - 1].count - hist[0].count : null
   const windowPlays = windowVideos.length ? windowVideos.reduce((s, v) => s + v.metrics.playCount, 0) : null
 
+  // 权重的样本是账号全部作品，不是"最近 N 条"或近 30 天窗口——
+  // 样本一窄，分数就只是那几条的运气，代表不了账号
   const weight = computeWeight({
-    videos: windowVideos.length ? windowVideos : videos,
+    videos,
     account,
     followerGain,
     windowPlays,
@@ -121,7 +123,7 @@ export function getBundle(force = false): AnalysisBundle {
   const focalFunnel = focal ? analyzeFunnel(focal.metrics, ctx) : null
 
   const advice = buildAdvice({
-    videos: windowVideos.length ? windowVideos : videos,
+    videos,
     weight,
     compliance,
     positioning,

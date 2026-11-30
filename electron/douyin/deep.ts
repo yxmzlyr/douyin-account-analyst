@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import type { HarvestCapture } from '@shared/types'
 import { appendLog } from '../store'
 
 /**
@@ -115,6 +116,63 @@ export async function fetchDeepMetrics(win: BrowserWindow): Promise<Map<string, 
     appendLog(`深度指标: ${out.size} 条`)
   } catch (err) {
     appendLog(`深度指标异常: ${err instanceof Error ? err.message : String(err)}`)
+  }
+  return out
+}
+
+/**
+ * 翻页抓全作品列表。
+ *
+ * work_list 一次只给一页（count=12），响应里的 has_more/max_cursor/total
+ * 明确说明还有后续页——之前只采首页，61 条作品的账号库里只有 12 条，
+ * 权重、中位数、诊断全被"最近 12 条"这一个样本框死。
+ *
+ * 这里在已登录页面上下文里主动翻页，请求参数与页面自己发的一致，
+ * 抓到的每一页都伪装成一次采集（HarvestCapture），直接进归一化管道。
+ */
+export async function fetchAllWorkList(win: BrowserWindow): Promise<HarvestCapture[]> {
+  const out: HarvestCapture[] = []
+  if (win.isDestroyed()) return out
+
+  const script = `(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const pages = [];
+    let cursor = 0;
+    for (let i = 0; i < 24; i += 1) {
+      const url = '/janus/douyin/creator/pc/work_list?status=0&count=12&max_cursor=' + cursor + '&scene=star_atlas&device_platform=android&aid=1128';
+      try {
+        const r = await fetch(url, { credentials: 'include' });
+        if (r.status !== 200) break;
+        const text = await r.text();
+        pages.push({ url, body: text });
+        let j;
+        try { j = JSON.parse(text); } catch (e) { break; }
+        if (!j.has_more) break;
+        const next = Number(j.max_cursor || 0);
+        if (!next || next === cursor) break;
+        cursor = next;
+        await sleep(250);
+      } catch (e) { break; }
+    }
+    return JSON.stringify({ ok: true, pages });
+  })()`
+
+  try {
+    const raw = (await Promise.race([
+      win.webContents.executeJavaScript(script, true),
+      new Promise<string>((r) => setTimeout(() => r(JSON.stringify({ ok: false, error: 'timeout' })), 30_000))
+    ])) as string
+    const parsed = JSON.parse(raw) as { ok: boolean; pages?: { url: string; body: string }[]; error?: string }
+    if (!parsed.ok) {
+      appendLog(`作品翻页失败: ${parsed.error ?? 'unknown'}`)
+      return out
+    }
+    for (const pg of parsed.pages ?? []) {
+      out.push({ url: 'https://creator.douyin.com' + pg.url, at: Date.now(), status: 200, body: pg.body })
+    }
+    appendLog(`作品翻页: ${out.length} 页`)
+  } catch (err) {
+    appendLog(`作品翻页异常: ${err instanceof Error ? err.message : String(err)}`)
   }
   return out
 }

@@ -6,7 +6,7 @@ import { finishRun, pruneVideos, saveAccount, saveCaptures, saveVideos, startRun
 import { Harvester } from './harvester'
 import { normalizeCaptures, summarizeCaptures } from './normalize'
 import { hasLogin } from './session'
-import { fetchDeepMetrics } from './deep'
+import { fetchAllWorkList, fetchDeepMetrics } from './deep'
 
 export interface SyncResult {
   summary: HarvestSummary
@@ -126,6 +126,16 @@ export async function runSync(profile: Profile, onStage?: (stage: string, detail
       if (enough) {
         onStage?.('parse', `已拿到 ${latest.videos.length} 条作品，提前完成`)
         break
+      }
+    }
+
+    // work_list 一次只给一页（12 条），has_more=true 时还有后续——不翻页就只认得"最近 12 条"
+    if (latest.videos.length) {
+      onStage?.('parse', '翻页抓取全部作品')
+      const more = await fetchAllWorkList(win)
+      if (more.length) {
+        harvester.captures.push(...more)
+        latest = normalizeCaptures(harvester.captures, fieldMap)
       }
     }
 

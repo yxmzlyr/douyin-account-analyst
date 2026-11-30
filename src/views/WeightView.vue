@@ -65,7 +65,7 @@ const gradeHint = computed(() => {
           </div>
           <div class="q">
             <span class="t-tiny">样本</span>
-            <span class="q-val">{{ appState.bundle?.videos.length ?? 0 }} 条作品</span>
+            <span class="q-val">账号全部 {{ appState.bundle?.videos.length ?? 0 }} 条作品</span>
           </div>
         </div>
       </Panel>

@@ -99,8 +99,8 @@ const verdictDesc = computed(() => {
         <p class="t-tiny path-note">按 1000 次曝光折算，方便看清每一道闸门损失了多少人。</p>
       </Panel>
 
-      <div class="grid-2">
-        <Panel title="四道闸门" desc="每一段与基准的差距">
+      <div class="grid-split">
+        <Panel title="四道闸门" desc="每一段与基准的差距" class="gates-panel">
           <FunnelBars :stages="report.stages" show-note />
           <p v-if="report.sample.level === 'insufficient'" class="t-tiny missing">
             样本不足时，上面的比例只当"有没有异常"的线索，不能当结论——多走一个人就会变。
@@ -110,9 +110,9 @@ const verdictDesc = computed(() => {
           </p>
         </Panel>
 
-        <Panel title="诊断结论" :desc="verdictDesc">
+        <Panel title="诊断结论" :desc="verdictDesc" class="verdict-panel">
           <div class="verdict" :data-level="report.overall">
-            <Icon :name="report.overall === 'healthy' ? 'check' : 'alert'" :size="15" />
+            <Icon :name="report.overall === 'healthy' ? 'check' : 'alert'" :size="17" />
             {{ report.primary.headline }}
           </div>
           <p class="t-body cause">{{ report.primary.cause }}</p>
@@ -296,14 +296,28 @@ const verdictDesc = computed(() => {
   align-items: start;
 }
 
+/* 诊断结论是主要的，四道闸门只是证据：结论占大头 */
+.grid-split {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.gates-panel {
+  opacity: 0.92;
+}
+
 .verdict {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
-  font-size: 14px;
-  line-height: 1.55;
+  gap: 8px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.45;
   color: var(--warn);
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .verdict[data-level='healthy'] {
@@ -315,8 +329,9 @@ const verdictDesc = computed(() => {
 }
 
 .cause {
-  font-size: 13px;
-  line-height: 1.75;
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--ink-2);
 }
 
 .mt {

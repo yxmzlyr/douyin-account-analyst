@@ -30,6 +30,9 @@ const stuck = computed(() =>
   videos.value.filter((v) => playMedian.value > 0 && v.metrics.playCount < playMedian.value * 0.3)
 )
 
+/** 判断句点名的那几条，按播放升序——最该看的排最前 */
+const stuckSorted = computed(() => [...stuck.value].sort((a, b) => a.metrics.playCount - b.metrics.playCount))
+
 const lowest = computed(() =>
   videos.value.length ? [...videos.value].sort((a, b) => a.metrics.playCount - b.metrics.playCount)[0] : null
 )
@@ -245,6 +248,18 @@ function open(id: string | undefined): void {
         <h1 class="verdict-main">{{ verdict.main }}</h1>
         <p class="verdict-sub">{{ verdict.sub }}</p>
 
+        <!-- 说哪条就是哪条：点进去看这条的完整分析。只列前 5 条，再多就顶掉判断句 -->
+        <div v-if="stuckSorted.length" class="stuck-list">
+          <span class="stuck-label">就是这几条：</span>
+          <button v-for="v in stuckSorted.slice(0, 5)" :key="v.awemeId" class="stuck-item" @click="open(v.awemeId)">
+            {{ cleanTitle(v.title) }}
+            <span class="stuck-play num">{{ num(v.metrics.playCount) }}</span>
+          </button>
+          <RouterLink v-if="stuckSorted.length > 5" to="/videos" class="stuck-more">
+            等 {{ stuckSorted.length }} 条 →
+          </RouterLink>
+        </div>
+
         <div v-if="compare" class="compare-wrap">
           <div class="compare">
             <div class="cmp">
@@ -382,14 +397,14 @@ function open(id: string | undefined): void {
 
 .link {
   font-size: 12.5px;
-  color: var(--sub);
-  border-bottom: 1px solid transparent;
-  transition: color 0.16s var(--ease), border-color 0.16s var(--ease);
+  color: var(--signal);
+  border-bottom: 1px solid var(--signal);
+  padding-bottom: 1px;
+  transition: opacity 0.16s var(--ease);
 }
 
 .link:hover {
-  color: var(--accent);
-  border-bottom-color: currentColor;
+  opacity: 0.75;
 }
 
 /* ---------- ① 判断 ---------- */
@@ -413,6 +428,47 @@ function open(id: string | undefined): void {
   margin-top: 10px;
   font-size: 14px;
   color: var(--sub);
+}
+
+/* 判断句点名的那几条：可点进分析，朱红+下划线让它一眼可辨 */
+.stuck-list {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+
+.stuck-label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.stuck-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--signal);
+  border-bottom: 1px solid var(--signal);
+  padding-bottom: 1px;
+  transition: opacity 0.16s var(--ease);
+}
+
+.stuck-item:hover {
+  opacity: 0.75;
+}
+
+.stuck-play {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.stuck-more {
+  font-size: 12.5px;
+  color: var(--signal);
+  border-bottom: 1px solid var(--signal);
+  padding-bottom: 1px;
 }
 
 .compare-wrap {
@@ -566,11 +622,14 @@ function open(id: string | undefined): void {
   display: inline-block;
   margin-top: 14px;
   font-size: 12.5px;
-  color: var(--sub);
+  color: var(--signal);
+  border-bottom: 1px solid var(--signal);
+  padding-bottom: 1px;
+  transition: opacity 0.16s var(--ease);
 }
 
 .ev-more:hover {
-  color: var(--accent-ink);
+  opacity: 0.75;
 }
 
 /* ---------- ② 动作 ---------- */
@@ -657,12 +716,15 @@ function open(id: string | undefined): void {
 
 .ledger-link {
   font-size: 12.5px;
-  color: var(--sub);
+  color: var(--signal);
+  border-bottom: 1px solid var(--signal);
+  padding-bottom: 1px;
   white-space: nowrap;
+  transition: opacity 0.16s var(--ease);
 }
 
 .ledger-link:hover {
-  color: var(--accent-ink);
+  opacity: 0.75;
 }
 
 /* ---------- ④ 作品 ---------- */
