@@ -365,6 +365,8 @@ export interface AnalysisBundle {
   advice: AdviceItem[]
   focalFunnel: FunnelReport | null
   overview: AppOverview
+  /** 下次发作品的合理播放区间（P25–P75），用中位数+MAD 算，不受爆款拉偏 */
+  predict: { p25: number; p50: number; p75: number; sample: number }
 }
 
 export interface GrowthPoint {
@@ -380,11 +382,24 @@ export interface GrowthCurve {
   detail: string
 }
 
+export interface GrowthTracking {
+  /** 作品发布后约 1 天的播放采样 */
+  t1: GrowthPoint | null
+  /** 作品发布后约 7 天的播放采样 */
+  t7: GrowthPoint | null
+  note: string
+}
+
 export interface VideoDetail {
   video: Video
   funnel: FunnelReport
   findings: Finding[]
   growth: GrowthCurve
+  tracking: GrowthTracking
+  /** 这条在账号里的统计位置 */
+  band: { band: string; label: string; z: number; percentile: number } | null
+  /** 标题钩子点评 */
+  review: { hooks: { kind: string; label: string; why: string }[]; score: number; comment: string }
 }
 
 export interface AppMeta {

@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>账号分析 · 方向三 · 窄栏备忘录 Memo</title>
+<!--
+==================================================================
+方向三 / 窄栏备忘录 (Memo)
+==================================================================
+设计主张
+  一屏只有一条阅读动线：像一封写给自己的备忘录。
+  没有卡片、没有边框、没有图表；证据默认折叠在结论下面，想看再展开。
+  整屏从上到下只有一个重心，读完最后一句就该起身去剪片。
+
+主色 token
+  --bg     #fdfdfc   近白（几乎无暖色，靠留白而不是纸色撑质感）
+  --ink    #1a1a1a   正文
+  --ink-2  #5c5c5c   二级文字（副句、括注）
+  --ink-3  #6f6f6f   三级文字（证据小字、等宽标注，对比 4.96:1）
+  --blue   #22375c   墨蓝，全屏只出现两类位置：链接（4 个入口）、以及「数字异常」——
+                     唯一关键数字 2% + 留存两个未达标值 58% / 33%
+  --hair   #ededec   极细装饰线（只在右侧目录与 topbar 使用）
+
+字体方案
+  无衬线 Segoe/MS YaHei → 判断句 34px、正文 16px、证据
+  等宽   Cascadia       → 「证据」行、播放数、右侧目录小标
+  衬线   不使用（与方向二形成对照：这里一个衬线都不出现）
+
+与现有「编辑台 / 工作表」的三处本质差别
+  1) 没有卡片。编辑台每个信息块是一张描边卡；这里所有块靠「字级 + 间距」分区，
+     全屏 0 个圆角、0 个边框、0 个投影。
+  2) 没有图表。留存从「进度条 / 三色条」改成一行括注体检测试（25% / 50% / 待次日），
+     只给健康阈值，不给可视化。
+  3) 内容列收窄到 660px 居中，两侧各留 290px 空白；信息不再并排（左右对照），
+     而是单列纵向下沉：判断 → 证据 → 结论 → 改法，视线只往下走，不横向跳。
+==================================================================
+-->
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#fdfdfc;
+    --ink:#1a1a1a;
+    --ink-2:#5c5c5c;
+    --ink-3:#6f6f6f;
+    --blue:#22375c;
+    --hair:#ededec;
+
+    --sans:"Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+    --mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+  }
+  html,body{height:100%}
+  body{
+    background:#e6e6e3;
+    display:grid;place-items:center;
+    font-family:var(--sans);color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+
+  #screen{
+    position:relative;
+    width:1240px;height:880px;overflow:hidden;
+    background:var(--bg);
+    display:flex;flex-direction:column;
+  }
+
+  /* ---------------- 顶部一行动线 ---------------- */
+  .topbar{
+    flex:none;height:54px;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 40px;
+  }
+  .tb-l{display:flex;align-items:baseline;gap:9px}
+  .brand{font-size:13.5px;font-weight:600;letter-spacing:.02em}
+  .sl{font-size:11px;color:#c3c3c1}
+  .cur{font-size:13.5px;color:var(--ink-2)}
+  .tb-r{display:flex;align-items:center;gap:14px}
+  .acc{font-size:13px;color:var(--ink)}
+  .meta{font-size:12px;color:var(--ink-3);letter-spacing:.01em}
+  .menu{
+    width:24px;height:24px;flex:none;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .menu svg{display:block}
+
+  /* ---------------- 内容列 660px ---------------- */
+  .flow{
+    flex:1;min-height:0;
+    width:660px;margin:0 auto;
+    padding:30px 0 32px;
+    display:flex;flex-direction:column;
+  }
+
+  h1{
+    font-size:34px;line-height:1.35;font-weight:600;
+    letter-spacing:-.01em;color:var(--ink);
+    text-wrap:pretty;
+  }
+  .sub{
+    margin-top:14px;
+    font-size:17px;line-height:1.6;color:var(--ink-2);
+  }
+  .sub em{
+    font-style:normal;color:var(--blue);
+    font-weight:600;font-size:18px;
+  }
+
+  /* 证据 */
+  .evblock{margin-top:32px}
+  .evline{
+    font-family:var(--mono);
+    font-size:11.5px;line-height:1.6;letter-spacing:.06em;
+    color:var(--ink-3);
+  }
+  .evline b{font-weight:400;color:var(--ink-2)}
+  .evline-2{margin-top:2px;color:var(--ink-3)}
+
+  .evlist{list-style:none;margin-top:12px}
+  .evlist li{
+    position:relative;padding-left:26px;
+    font-size:16px;line-height:1.75;color:var(--ink);
+    margin-bottom:7px;
+  }
+  .evlist li:last-child{margin-bottom:0}
+  .evlist .i{
+    position:absolute;left:0;top:3px;
+    font-family:var(--mono);font-size:11px;color:var(--ink-3);
+    font-variant-numeric:tabular-nums;
+  }
+  .evlist .p{
+    font-family:var(--mono);font-size:12.5px;
+    color:var(--ink-3);letter-spacing:.04em;
+    margin-left:2px;
+  }
+
+  /* 体检摘要 */
+  .vitals{
+    margin-top:16px;padding-left:26px;
+    font-size:14px;line-height:1.7;color:var(--ink-2);
+  }
+  .vitals b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+  .vitals b.bad{color:var(--blue)}
+  .vitals i{font-style:normal;color:var(--ink-3);font-size:12.5px}
+  .vitals .dot{color:#c9c9c7;margin:0 6px}
+
+  /* 结论 */
+  .verdict{
+    margin-top:38px;
+    font-size:17px;line-height:1.75;color:var(--ink);
+    text-wrap:pretty;
+  }
+
+  /* 改法 */
+  .act{margin-top:38px}
+  .act-lab{
+    font-family:var(--mono);font-size:10px;letter-spacing:.2em;
+    color:var(--ink-3);margin-bottom:9px;
+  }
+  .act p{font-size:16px;line-height:1.75;color:var(--ink);text-wrap:pretty}
+  .act p b{font-weight:600}
+
+  /* 底部入口 */
+  .more{
+    margin-top:40px;padding-top:0;
+    display:grid;grid-template-columns:1fr 1fr;gap:15px 34px;
+  }
+  .more a{display:block;text-decoration:none}
+  .more .mt{
+    font-size:13.5px;color:var(--blue);letter-spacing:.01em;
+  }
+  .more .ms{
+    font-size:11.5px;line-height:1.55;color:var(--ink-3);margin-top:2px;
+  }
+
+  /* 收尾 */
+  .closing{
+    margin-top:auto;padding-top:26px;
+    display:flex;align-items:center;gap:13px;
+  }
+  .closing i{display:block;width:40px;height:1px;background:#d8d8d6;flex:none}
+  .closing p{font-size:11.5px;line-height:1.6;color:var(--ink-3);letter-spacing:.02em}
+
+  /* ---------------- 右侧极简目录 ---------------- */
+  .edge{
+    position:absolute;right:40px;top:50%;transform:translateY(-50%);
+    display:flex;flex-direction:column;gap:15px;align-items:flex-end;
+  }
+  .edge div{display:flex;align-items:center;gap:10px}
+  .edge span{
+    font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;
+    color:var(--ink-3);
+  }
+  .edge i{display:block;width:14px;height:1px;background:#d2d2d0;flex:none}
+  .edge .on span{color:var(--blue)}
+  .edge .on i{width:30px;height:2px;background:var(--blue)}
+</style>
+</head>
+<body>
+<div id="screen">
+
+  <!-- 顶部一行动线 -->
+  <header class="topbar" data-block="topbar">
+    <div class="tb-l">
+      <span class="brand">账号分析</span>
+      <span class="sl">/</span>
+      <span class="cur">概览</span>
+    </div>
+    <div class="tb-r">
+      <span class="acc">3D打印小艺</span>
+      <span class="meta">1 小时前同步 · 46 条作品</span>
+      <span class="menu" aria-label="导航">
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="none" aria-hidden="true">
+          <path d="M0 1H16" stroke="#1a1a1a" stroke-width="1.2"/>
+          <path d="M0 6H16" stroke="#1a1a1a" stroke-width="1.2"/>
+          <path d="M0 11H16" stroke="#1a1a1a" stroke-width="1.2"/>
+        </svg>
+      </span>
+    </div>
+  </header>
+
+  <!-- 单列阅读 -->
+  <main class="flow">
+
+    <section data-block="judgement">
+      <h1>16 条作品播放明显偏低</h1>
+      <p class="sub">只有账号中位数的 <em>2%</em>，而且推进来的人也没留住</p>
+    </section>
+
+    <section class="evblock" data-block="list">
+      <p class="evline">证据 · 中位数 <b>901</b></p>
+      <p class="evline evline-2">本期 5 条：<b>20 / 23 / 41 / 72 / 78</b></p>
+      <ol class="evlist">
+        <li><span class="i">1</span>工业相机标定板夹具如何适配多种规格？3D打印能小批量改版吗？<span class="p">· 20</span></li>
+        <li><span class="i">2</span>实验仪器透明观察窗如何快速评审？3D打印能把结构一起做出来吗？<span class="p">· 23</span></li>
+        <li><span class="i">3</span>汽车进气歧管内部气道怎么定制？3D打印能整合分支接口吗？<span class="p">· 41</span></li>
+        <li><span class="i">4</span>你是不是也以为这是注塑件<span class="p">· 72</span></li>
+        <li><span class="i">5</span>展会前一周要出样品，开模根本来不及<span class="p">· 78</span></li>
+      </ol>
+
+      <div class="vitals" data-block="vitals">
+        2 秒跳出 <b class="bad">58%</b> <i>（健康 ≤40%）</i><span class="dot">·</span>5 秒完播 <b class="bad">33%</b> <i>（健康 ≥45%）</i><span class="dot">·</span>完播率 <b>待次日</b>
+      </div>
+    </section>
+
+    <p class="verdict">这 20 播放，2 秒就划走一半多、5 秒只剩三成，两项都没到健康线：平台其实推了，但推来的人没留住。</p>
+
+    <section class="act" data-block="action">
+      <div class="act-lab">改法</div>
+      <p><b>先别动选题</b>——前 5 秒修好，同样的选题能多活一倍。第一帧直接上结果，删掉开场白，第 4–5 秒放一句反常识的判断。</p>
+    </section>
+
+    <div class="more" data-block="entries">
+      <a href="#">
+        <div class="mt">作品拆解</div>
+        <div class="ms">46 条作品</div>
+      </a>
+      <a href="#">
+        <div class="mt">播放预期</div>
+        <div class="ms">用你自己的历史作品比高低</div>
+      </a>
+      <a href="#">
+        <div class="mt">标题规律</div>
+        <div class="ms">钩子 + 长度 + T+1/T+7</div>
+      </a>
+      <a href="#">
+        <div class="mt">合规复核</div>
+        <div class="ms">词命中后做语境判断</div>
+      </a>
+    </div>
+
+
+    <div class="closing">
+      <i></i>
+      <p>下次同步后，这里会自动重算。</p>
+    </div>
+
+  </main>
+
+  <!-- 右缘极简目录 -->
+  <aside class="edge" aria-hidden="true">
+    <div class="on"><span>判断</span><i></i></div>
+    <div><span>证据</span><i></i></div>
+    <div><span>改法</span><i></i></div>
+  </aside>
+
+</div>
+</body>
+</html>

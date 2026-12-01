@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>账号分析 · 方向二 · 纸质通讯 Dispatch</title>
+<!--
+==================================================================
+方向二 / 纸质通讯 (Dispatch)
+==================================================================
+设计主张
+  把这个工具当成「每周一期、可以转发给合伙人看」的内部简报。
+  数据不是仪表盘，是要被阅读的版面：报头、期号、导语、跨栏大数字、页边注。
+  一屏的阅读动线是「头条 → 清单 → 社论」，眼睛从左上顺流到右下。
+
+主色 token
+  --paper  #f4efe4   新闻纸黄（比编辑台 #f7f5f1 更黄、更旧）
+  --ink    #17150f   油墨黑
+  --ink-2  #4a463d   二级灰（说明文字，对比 8.1:1）
+  --ink-3  #6b6154   三级灰（页边注、括注，对比 5.0:1）
+  --rule   #cdc5b3   印刷灰线（只做装饰，不承载文字）
+  --red    #9b2b1f   印刷红，全屏只出现 3 处：kicker 短横、2% 大数字、留存两个未达标值
+                     （58% / 33%）；红只表示「这条没到线」，社论首字因此降为墨色
+
+字体方案
+  衬线 Georgia/Songti  → 报头、头条 40px、大数字 106px、社论正文、清单编号
+  无衬线 Segoe/MS YaHei→ 清单标题、注释、导航
+  等宽   Cascadia      → 期号、日期、清单右对齐播放数、页边注编号
+
+与现有「编辑台 / 工作表」的三处本质差别
+  1) 导航从「左侧 92px 竖栏」搬到「报头下方一行小型大写字母分栏」——视线起点从侧面移到顶部。
+  2) 网格从「等宽卡片流」换成「8 列不对称版式（左 5 右 3）+ 96px 页边注窄栏」——存在真正的栏与栏的对齐关系。
+  3) 主角从「一张对比卡片」换成「版面本身」：901 / 2% 是版式元素（106px 衬线 + 细通栏线 + 一行注释），
+     不是卡片里的指标值；数字与正文共享基线关系。
+==================================================================
+-->
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --paper:#f4efe4;
+    --ink:#17150f;
+    --ink-2:#4a463d;
+    --ink-3:#6b6154;
+    --rule:#c9c1ae;
+    --rule-soft:#dcd5c4;
+    --red:#9b2b1f;
+
+    --sans:"Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+    --serif:Georgia,"Songti SC","Noto Serif SC",serif;
+    --mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+  }
+  html,body{height:100%}
+  body{
+    background:#e6e6e3;
+    display:grid;place-items:center;
+    font-family:var(--sans);color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+
+  #screen{
+    position:relative;
+    width:1240px;height:880px;overflow:hidden;
+    background:var(--paper);
+    padding:30px 56px 26px;
+    display:flex;flex-direction:column;
+  }
+
+  /* ---------------- 报头 masthead ---------------- */
+  .mast{flex:none}
+  .mast .top-rule{height:3px;background:var(--ink)}
+  .mast-row{
+    display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+    padding:12px 0 11px;
+  }
+  .mast-l{
+    font-family:var(--serif);font-size:18.5px;font-weight:700;
+    letter-spacing:.16em;justify-self:start;
+  }
+  .mast-c{
+    font-family:var(--serif);font-size:26px;font-weight:700;
+    letter-spacing:.05em;white-space:nowrap;
+  }
+  .mast-r{
+    justify-self:end;text-align:right;
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;
+    color:var(--ink-2);line-height:1.45;
+  }
+  .mast-r b{font-weight:400;color:var(--ink)}
+  .dbl{height:6px;border-top:3px solid var(--ink);border-bottom:1px solid var(--ink)}
+
+  .nav{
+    display:flex;align-items:center;gap:21px;
+    padding:8px 0 7px;
+    border-top:1px solid var(--rule-soft);
+  }
+  .nav a{
+    font-size:10.5px;letter-spacing:.16em;color:var(--ink-3);
+    text-decoration:none;padding-bottom:2px;white-space:nowrap;
+  }
+  .nav a.on{color:var(--ink);font-weight:600;border-bottom:1.5px solid var(--ink)}
+  .nav .navend{
+    margin-left:auto;font-family:var(--mono);font-size:9.5px;
+    letter-spacing:.14em;color:var(--ink-3);
+  }
+
+  /* ---------------- 主体 ---------------- */
+  .wrap{display:flex;gap:22px;flex:1;min-height:0;padding-top:20px}
+
+  /* 页边注 */
+  .marg{
+    width:96px;flex:none;position:relative;
+    border-right:1px solid var(--rule);
+  }
+  .mnote{position:absolute;right:12px;left:0}
+  .mnote .ml{
+    display:block;font-family:var(--mono);font-size:9px;letter-spacing:.16em;
+    color:var(--ink-3);margin-bottom:5px;
+  }
+  .mnote p{
+    font-family:var(--serif);font-size:11px;line-height:1.66;
+    color:var(--ink-2);letter-spacing:0;
+  }
+  .n1{top:42px}
+  .n2{top:268px}
+  .n3{top:492px}
+
+  /* 8 列网格 */
+  .main{
+    flex:1;min-width:0;
+    display:grid;grid-template-columns:repeat(8,1fr);column-gap:22px;
+  }
+  .colL{grid-column:1 / 6;display:flex;flex-direction:column;min-width:0}
+  .rail{grid-column:6 / 9;display:flex;flex-direction:column;min-width:0}
+
+  /* ---------------- 左 5 栏：正文 ---------------- */
+  .kicker{
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;
+    color:var(--ink-2);display:flex;align-items:center;gap:8px;
+  }
+  .kicker::before{content:"";width:14px;height:2px;background:var(--red);flex:none}
+  .kicker em{font-style:normal;color:var(--ink-3)}
+
+  h1{
+    font-family:var(--serif);font-weight:700;
+    font-size:40px;line-height:1.1;letter-spacing:-.01em;
+    margin-top:11px;
+  }
+  .mk{
+    font-family:var(--mono);font-size:10px;font-weight:400;
+    vertical-align:super;color:var(--ink-3);letter-spacing:0;
+  }
+  .lede{
+    font-family:var(--serif);font-size:16px;line-height:1.6;
+    color:var(--ink-2);margin-top:13px;text-wrap:pretty;
+  }
+  .lede b{font-weight:700;color:var(--ink)}
+
+  .colhead{
+    display:flex;align-items:baseline;justify-content:space-between;
+    gap:12px;margin-top:20px;padding-top:9px;
+    border-top:1.5px solid var(--ink);
+  }
+  .colhead .l{
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--ink);
+  }
+  .colhead .r{
+    font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:var(--ink-3);
+  }
+
+  /* 报纸目录：衬线编号 + 标题 + 点线 leader + 右对齐播放数 */
+  .entries{list-style:none;margin-top:0}
+  .entries li{
+    display:flex;align-items:baseline;gap:0;
+    padding:12px 0 11px;
+    border-bottom:1px solid var(--rule-soft);
+  }
+  .entries .no{
+    font-family:var(--serif);font-size:12px;font-weight:700;
+    color:var(--ink-3);width:24px;flex:none;
+    font-variant-numeric:tabular-nums;
+  }
+  .entries .ttl{
+    font-size:13.5px;line-height:1.45;color:var(--ink);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+  }
+  .entries .ldr{
+    flex:1;min-width:14px;height:1px;margin:0 8px 4px;
+    background-image:radial-gradient(circle,var(--ink-3) 0.9px,transparent 1px);
+    background-size:4px 1px;background-repeat:repeat-x;
+    opacity:.65;
+  }
+  .entries .pl{
+    font-family:var(--mono);font-size:13.5px;width:44px;flex:none;
+    text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);
+  }
+
+  .push{display:none}
+
+  /* 社论 */
+  .ed{display:flex;flex-direction:column;gap:19px;margin-top:28px}
+  .ed-item{border-top:1px solid var(--ink);padding-top:10px}
+  .ed-lab{
+    font-family:var(--mono);font-size:10px;letter-spacing:.2em;
+    color:var(--ink-3);margin-bottom:7px;
+  }
+  .ed p{
+    font-family:var(--serif);font-size:15.5px;line-height:1.75;
+    color:var(--ink);letter-spacing:.005em;text-wrap:pretty;
+  }
+  .drop{
+    float:left;font-family:var(--serif);font-weight:700;
+    font-size:47px;line-height:.84;color:var(--ink);
+    padding:5px 9px 0 0;
+  }
+  .ed p b{font-weight:700}
+
+  /* ---------------- 右 3 栏：关键数字 ---------------- */
+  .railhead{
+    display:flex;align-items:center;gap:10px;
+    border-top:1.5px solid var(--ink);padding-top:9px;
+  }
+  .railhead span{
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.18em;color:var(--ink);
+  }
+  .railhead i{flex:1;height:1px;background:var(--rule-soft)}
+
+  .stat{margin-top:24px}
+  .big{
+    font-family:var(--serif);font-weight:700;
+    font-size:106px;line-height:.84;letter-spacing:-.03em;
+    font-variant-numeric:tabular-nums;
+  }
+  .big.red{color:var(--red)}
+  .cap{
+    font-size:12px;letter-spacing:.04em;color:var(--ink);
+    margin-top:15px;
+  }
+  .note{
+    font-size:11px;line-height:1.55;color:var(--ink-3);
+    margin-top:4px;
+  }
+  .hair{height:1px;background:var(--rule);margin:25px 0 0}
+
+  .ret{margin-top:auto;padding-top:0}
+  .rrow{
+    display:flex;align-items:baseline;gap:8px;
+    padding:7px 0;border-bottom:1px solid var(--rule-soft);
+  }
+  .rrow .rl{font-size:11.5px;color:var(--ink-2);flex:none}
+  .rrow .rv{
+    font-family:var(--mono);font-size:15px;color:var(--ink);
+    margin-left:auto;font-variant-numeric:tabular-nums;
+  }
+  .rrow .rv.bad{color:var(--red)}
+  .rrow .rh{
+    font-size:9.5px;color:var(--ink-3);width:64px;flex:none;text-align:right;
+  }
+  .foot{
+    font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;
+    color:var(--ink-3);margin-top:9px;line-height:1.6;
+  }
+
+  /* ---------------- 底部：四个深入入口 ---------------- */
+  .strip{
+    flex:none;display:grid;grid-template-columns:repeat(4,1fr);
+    border-top:1.5px solid var(--ink);margin-top:18px;padding-top:10px;
+  }
+  .strip a{display:block;text-decoration:none;padding-right:20px}
+  .strip a + a{border-left:1px solid var(--rule-soft);padding-left:20px}
+  .strip .sn{
+    font-family:var(--mono);font-size:9px;letter-spacing:.14em;
+    color:var(--ink-3);margin-right:7px;
+  }
+  .strip .st{
+    font-family:var(--serif);font-size:13.5px;font-weight:700;color:var(--ink);
+  }
+  .strip .ss{
+    display:block;font-size:11px;line-height:1.5;color:var(--ink-3);
+    margin-top:4px;
+  }
+</style>
+</head>
+<body>
+<div id="screen">
+
+  <!-- 报头 -->
+  <header class="mast" data-block="topbar">
+    <div class="top-rule"></div>
+    <div class="mast-row">
+      <div class="mast-l">账号分析 · 周报</div>
+      <div class="mast-c">3D打印小艺 / 第 12 期</div>
+      <div class="mast-r"><b>1 小时前同步</b><br>共 46 条作品 · 中位数样本 39 条</div>
+    </div>
+    <div class="dbl"></div>
+    <nav class="nav" data-block="nav">
+      <a class="on" href="#">概览</a>
+      <a href="#">作品</a>
+      <a href="#">诊断</a>
+      <a href="#">权重</a>
+      <a href="#">定位</a>
+      <a href="#">合规</a>
+      <a href="#">知识</a>
+      <a href="#">数据源</a>
+      <a href="#">设置</a>
+      <span class="navend">本期焦点 · 单条作品复盘</span>
+    </nav>
+  </header>
+
+  <!-- 主体 -->
+  <div class="wrap">
+
+    <!-- 页边注 96px -->
+    <aside class="marg" aria-hidden="true">
+      <div class="mnote n1">
+        <span class="ml">注 1</span>
+        <p>平台推了，<br>但没留住。</p>
+      </div>
+      <div class="mnote n2">
+        <span class="ml">注 2</span>
+        <p>这 5 条<br>都不到 80。</p>
+      </div>
+      <div class="mnote n3">
+        <span class="ml">注 3</span>
+        <p>完播率<br>明天才有。</p>
+      </div>
+    </aside>
+
+    <!-- 8 列网格 -->
+    <main class="main">
+
+      <!-- 左 5 栏 -->
+      <section class="colL" data-block="judgement">
+        <div class="kicker">本期判断<em>／播放异常</em></div>
+        <h1>16 条作品播放明显偏低<span class="mk">1</span></h1>
+        <p class="lede">只有账号中位数的 <b>2%</b>，而且推进来的人也没留住。</p>
+
+        <div class="colhead">
+          <span class="l">本期低播放作品<span class="mk">2</span></span>
+          <span class="r">按播放升序 · 5 条</span>
+        </div>
+        <ol class="entries" data-block="list">
+          <li>
+            <span class="no">01</span>
+            <span class="ttl">工业相机标定板夹具如何适配多种规格？3D打印能小批量改版吗？</span>
+            <span class="ldr"></span><span class="pl">20</span>
+          </li>
+          <li>
+            <span class="no">02</span>
+            <span class="ttl">实验仪器透明观察窗如何快速评审？3D打印能把结构一起做出来吗？</span>
+            <span class="ldr"></span><span class="pl">23</span>
+          </li>
+          <li>
+            <span class="no">03</span>
+            <span class="ttl">汽车进气歧管内部气道怎么定制？3D打印能整合分支接口吗？</span>
+            <span class="ldr"></span><span class="pl">41</span>
+          </li>
+          <li>
+            <span class="no">04</span>
+            <span class="ttl">你是不是也以为这是注塑件</span>
+            <span class="ldr"></span><span class="pl">72</span>
+          </li>
+          <li>
+            <span class="no">05</span>
+            <span class="ttl">展会前一周要出样品，开模根本来不及</span>
+            <span class="ldr"></span><span class="pl">78</span>
+          </li>
+        </ol>
+
+        <div class="push"></div>
+
+        <div class="ed">
+          <div class="ed-item">
+            <div class="ed-lab">结论<span class="mk">3</span></div>
+            <p><span class="drop">这</span> 20 播放，2 秒就划走一半多、5 秒只剩三成，两项都没到健康线：平台其实推了，但推来的人没留住。</p>
+          </div>
+          <div class="ed-item" data-block="action">
+            <div class="ed-lab">改法</div>
+            <p><b>先别动选题</b>——前 5 秒修好，同样的选题能多活一倍。第一帧直接上结果，删掉开场白，第 4–5 秒放一句反常识的判断。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右 3 栏 -->
+      <aside class="rail" data-block="vitals">
+        <div class="railhead"><span>本期关键数字</span><i></i></div>
+
+        <div class="stat">
+          <div class="big">901</div>
+          <div class="cap">账号播放中位数</div>
+          <div class="note">近期 39 条作品的中位数；库里同期共 46 条。</div>
+        </div>
+        <div class="hair"></div>
+
+        <div class="stat">
+          <div class="big red">2%</div>
+          <div class="cap">这条占中位数</div>
+          <div class="note">20 ÷ 901。同一账号、同一时段，正常量就是 901。</div>
+        </div>
+        <div class="hair"></div>
+
+        <div class="ret">
+          <div class="railhead"><span>留存三项</span><i></i></div>
+          <div class="rrow">
+            <span class="rl">2 秒跳出</span><span class="rv bad">58%</span><span class="rh">健康 ≤40%</span>
+          </div>
+          <div class="rrow">
+            <span class="rl">5 秒完播</span><span class="rv bad">33%</span><span class="rh">健康 ≥45%</span>
+          </div>
+          <div class="rrow">
+            <span class="rl">完播率</span><span class="rv">—</span><span class="rh">次日才有</span>
+          </div>
+          <div class="foot">本期样本：单条作品（20 播放）</div>
+        </div>
+      </aside>
+
+    </main>
+  </div>
+
+  <!-- 底部入口 -->
+  <div class="strip" data-block="entries">
+    <a href="#"><span class="sn">01</span><span class="st">作品拆解</span><span class="ss">46 条作品</span></a>
+    <a href="#"><span class="sn">02</span><span class="st">播放预期</span><span class="ss">用你自己的历史作品比高低</span></a>
+    <a href="#"><span class="sn">03</span><span class="st">标题规律</span><span class="ss">钩子 + 长度 + T+1/T+7</span></a>
+    <a href="#"><span class="sn">04</span><span class="st">合规复核</span><span class="ss">词命中后做语境判断</span></a>
+  </div>
+
+</div>
+</body>
+</html>

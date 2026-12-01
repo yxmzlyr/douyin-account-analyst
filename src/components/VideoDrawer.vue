@@ -4,7 +4,7 @@ import type { VideoDetail } from '@shared/types'
 import { judgeVideo, pct as pctStr } from '@shared/core/benchmarks'
 import { cardsForMetric } from '@shared/knowledge/cards'
 import { api } from '../api'
-import { pct, num, duration, dateShort } from '../utils/format'
+import { pct, num, duration, pubTime, dateTime, timeUncertain } from '../utils/format'
 import Icon from './Icon.vue'
 import Meter from './Meter.vue'
 import FunnelBars from './FunnelBars.vue'
@@ -41,6 +41,19 @@ const noData = computed(() => {
   return m.exit2s === null && m.finish5s === null && m.finishRate === null && m.avgPlaySec === null
 })
 
+/** 发布时间那一行的附加信息：星期几，以及这条时间是不是可信 */
+const pubInfo = computed(() => {
+  const v = detail.value?.video
+  if (!v) return null
+  const d = new Date(v.publishAt)
+  const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()]
+  return {
+    exact: dateTime(v.publishAt),
+    week,
+    uncertain: timeUncertain(v.publishAt, v.capturedAt)
+  }
+})
+
 function onKey(e: KeyboardEvent): void {
   if (e.key === 'Escape') emit('close')
 }
@@ -58,7 +71,7 @@ onBeforeUnmount(() => {
       <aside class="panel">
         <header class="head">
           <div class="col grow">
-            <p class="t-tiny">{{ loading ? '读取中…' : detail ? `${dateShort(detail.video.publishAt)} · ${duration(detail.video.metrics.durationSec)} · 播放 ${num(detail.video.metrics.playCount)}` : '未找到作品' }}</p>
+            <p class="t-tiny">{{ loading ? '读取中…' : detail ? `${pubTime(detail.video.publishAt)} 发布 · ${duration(detail.video.metrics.durationSec)} · 播放 ${num(detail.video.metrics.playCount)}` : '未找到作品' }}</p>
             <h2 class="title clamp-2">{{ detail?.video.title ?? '—' }}</h2>
           </div>
           <button class="btn btn-ghost btn-sm" aria-label="关闭" @click="emit('close')">
@@ -72,11 +85,54 @@ onBeforeUnmount(() => {
               <span v-for="t in detail.video.tags" :key="t" class="tag">#{{ t }}</span>
             </div>
 
+            <div v-if="pubInfo" class="pub-row">
+              <span class="pub-label">发布时间</span>
+              <span class="pub-value num">{{ pubInfo.exact }}</span>
+              <span class="t-tiny">{{ pubInfo.week }}</span>
+              <span v-if="pubInfo.uncertain" class="tag tag-warn" title="采集时接口里没带发布时间，这一行显示的是同步时刻，不是真实发布时间">
+                时间未识别
+              </span>
+            </div>
+
+            <section class="block title-review">
+              <div class="row-between">
+                <p class="block-title">标题拆解</p>
+                <span class="tag tag-accent">钩子覆盖 {{ detail.review.score }} / 100</span>
+              </div>
+              <p class="review-comment">{{ detail.review.comment }}</p>
+              <div v-if="detail.review.hooks.length" class="row wrap gap-2">
+                <span v-for="hook in detail.review.hooks" :key="hook.kind" class="tag hook-tag" :title="hook.why">{{ hook.label }}</span>
+              </div>
+              <p v-else class="t-tiny">没有识别到明显的标题钩子，建议补一个具体数字、问题或反常识判断。</p>
+            </section>
+
+            <section v-if="detail.band" class="block position-review">
+              <div class="row-between">
+                <p class="block-title">在账号里的位置</p>
+                <span class="tag" :class="detail.band.band === 'top' || detail.band.band === 'high' ? 'tag-good' : detail.band.band === 'low' || detail.band.band === 'bottom' ? 'tag-warn' : 'tag-accent'">
+                  {{ detail.band.label }}
+                </span>
+              </div>
+              <p class="position-line">超过账号 {{ detail.band.percentile }}% 的作品</p>
+              <p class="t-tiny">用账号自己的中位数和波动范围判断，不拿别人的绝对播放量硬比。</p>
+            </section>
+
             <section class="block">
               <p class="block-title">播放走势</p>
               <p class="growth-head">{{ detail.growth.headline }}</p>
               <p class="t-tiny growth-detail">{{ detail.growth.detail }}</p>
               <GrowthChart :points="detail.growth.points" />
+              <div class="tracking">
+                <div class="tracking-cell">
+                  <span class="t-tiny">T+1 · 约 1 天</span>
+                  <b class="num">{{ detail.tracking.t1 ? num(detail.tracking.t1.playCount) : '—' }}</b>
+                </div>
+                <div class="tracking-cell">
+                  <span class="t-tiny">T+7 · 约 7 天</span>
+                  <b class="num">{{ detail.tracking.t7 ? num(detail.tracking.t7.playCount) : '—' }}</b>
+                </div>
+              </div>
+              <p class="t-tiny tracking-note">{{ detail.tracking.note }}</p>
             </section>
 
             <section class="block">
@@ -224,6 +280,73 @@ onBeforeUnmount(() => {
 .growth-detail {
   margin-bottom: 10px;
   line-height: 1.7;
+}
+
+.pub-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.pub-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+.pub-value {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.title-review,
+.position-review {
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border-left: 2px solid var(--line-strong);
+}
+
+.review-comment,
+.position-line {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.hook-tag {
+  cursor: help;
+}
+
+.tracking {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.tracking-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.tracking-cell b {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.tracking-note {
+  line-height: 1.6;
 }
 
 .sample-note {

@@ -8,6 +8,7 @@ import { num } from '../utils/format'
 import Panel from '../components/Panel.vue'
 import Icon from '../components/Icon.vue'
 import Empty from '../components/Empty.vue'
+import ReadingOrder from '../components/ReadingOrder.vue'
 
 /** 你自己的标题用词规律（segmentit 分词，主进程算完传过来） */
 const words = ref<TitleWordReport | null>(null)
@@ -38,10 +39,25 @@ const counts = computed(() => {
   for (const c of KNOWLEDGE_CARDS) map.set(c.group, (map.get(c.group) ?? 0) + 1)
   return map
 })
+
+const methodCards = [
+  { title: '先看留存，再解释播放', text: '播放低不等于内容差。先看 2 秒跳出和 5 秒完播：人留下了，才讨论是不是人群太窄；人没留下，先修开头。' },
+  { title: '用账号自己的基线', text: '每个账号的常态不同。作品页的爆款分级、统计位置和播放预期，都只和你自己的历史作品比。' },
+  { title: '每次只改一个变量', text: '标题、封面、开头不要一起换。一次只动一个入口，下一次同步对比，才能知道到底是哪一步起作用。' }
+]
 </script>
 
 <template>
   <div class="kb">
+    <ReadingOrder
+      :steps="[
+        { label: '先看术语', hint: '后台和教程里的词，先按这里的大白话理解' },
+        { label: '再看你自己的规律', hint: '从你高播放标题里跑出来的词，比通用模板可信' },
+        { label: '最后按问题查卡片', hint: '搜「2 秒」「收藏」「限流」，不要从头读到尾' }
+      ]"
+      note="当工具书查"
+    />
+
     <!-- 先说人话：把后台和教程里那些词翻成人能听懂的一句 -->
     <Panel :padded="false" class="plain-card">
       <div class="plain">
@@ -77,6 +93,24 @@ const counts = computed(() => {
           </div>
         </div>
         <p class="t-tiny word-note">这是从你账号自己的作品里算出来的，不是通用模板。下一条标题优先考虑用上这些词。</p>
+      </div>
+    </Panel>
+
+    <Panel :padded="false" class="plain-card method-card">
+      <div class="plain">
+        <div class="plain-head">
+          <span class="plain-kicker">这套工具怎么判断</span>
+          <span class="plain-sub">先讲方法，避免把数字看成结论</span>
+        </div>
+        <div class="method-list">
+          <div v-for="(m, i) in methodCards" :key="m.title" class="method-row">
+            <span class="method-index num">0{{ i + 1 }}</span>
+            <div>
+              <p class="method-title">{{ m.title }}</p>
+              <p class="t-sub method-text">{{ m.text }}</p>
+            </div>
+          </div>
+        </div>
       </div>
     </Panel>
 
@@ -234,6 +268,35 @@ const counts = computed(() => {
   }
 }
 
+.method-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.method-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.method-index {
+  color: var(--signal);
+  font-size: 12px;
+  padding-top: 2px;
+}
+
+.method-title {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+.method-text {
+  line-height: 1.7;
+}
+
 .toolbar {
   display: flex;
   align-items: center;
@@ -366,6 +429,10 @@ const counts = computed(() => {
 }
 
 @media (max-width: 900px) {
+  .method-list {
+    grid-template-columns: 1fr;
+  }
+
   .grid {
     grid-template-columns: 1fr;
   }

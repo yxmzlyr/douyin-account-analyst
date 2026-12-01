@@ -1,6 +1,6 @@
 {
   "name": "douyin-account-analyst",
-  "version": "0.6.0",
+  "version": "0.7.2",
   "private": true,
   "description": "抖音账号分析工作台：视频数据、账号权重、定位诊断、隐性违规检测与优化建议",
   "author": {

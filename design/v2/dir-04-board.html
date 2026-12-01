@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向四 · 密集看板 · 账号分析 v2</title>
+<!--
+==================================================================
+方向四 / 密集看板 (Dense Board)
+—— 一屏把判断、分布、趋势、异常全部摊开，靠结构而不是靠留白来读
+
+设计主张
+  给「一次要看很多条数据」的熟手用。不是把同一页放大，而是把同一页压紧：
+  判断带像机场航显，一条顶在窗口上沿；下面是 3 行 × 4 列的槽位网格
+  （12 格，按内容合并），每格一个小倍数视图，标题栏统一 10px 字距标签。
+  页面上没有一处「为了好看而空着」的地方。
+
+主色 token（全部在 :root）
+  --bg      #fbfbfa   底（比卡片略脏一档，卡片才浮得起来）
+  --card    #ffffff   卡片
+  --line    #e4e4e0   唯一描边，1px
+  --ink     #1b1d21   正文 / 判断带底
+  --ink-2   #4a4d52   次级正文
+  --sub     #7b7e84   说明
+  --muted   #85888d   标签（10px 大写 + .12em 字距）
+  --good    #1f7a5c   达标（仅数据）
+  --warn    #96631a   偏低（仅数据）
+  --bad     #a32b22   不合格（仅数据）
+
+字体
+  全屏无衬线一套到底，数字统一 tabular-nums。标签靠「小字号 + 大字母间距」
+  制造层级，不靠加粗和颜色。这一屏不用衬线——密集读取时衬线是噪音。
+
+与现有「编辑台 / 工作表」的三处本质差别
+  1. 信息节奏：编辑台是「一个大中心 + 大量呼吸」；这里是「12 格同等权重 + 几乎为零的呼吸」，
+     眼睛靠格子边界定位，不靠视线跳跃。
+  2. 顶部逻辑：编辑台没有全局判断带，判断句在正文流里；这里把判断提到窗口最上沿的
+     深色通栏（航显做法），此后所有格子都只是它的证据。
+  3. 色彩职责：编辑台的红色是批注、且到处都是；这里三色是纯数据编码
+     （阈值判定的结果），不参与任何装饰——没有彩色标题、彩色按钮、彩色底。
+
+屏幕：1240 × 880 固定，不滚动。
+==================================================================
+-->
+<style>
+  :root{
+    --bg:#fbfbfa;
+    --card:#ffffff;
+    --line:#e4e4e0;
+    --line-soft:#eeeeeb;
+    --ink:#1b1d21;
+    --ink-2:#4a4d52;
+    --sub:#7b7e84;
+    --muted:#85888d;
+    --good:#1f7a5c;
+    --warn:#96631a;
+    --bad:#a32b22;
+    --good-soft:rgba(31,122,92,.13);
+    --warn-d:#e0a458;   /* 深底上的琥珀：仅判断带的数值 */
+    --sans:"Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{
+    background:#e6e6e3;display:flex;align-items:center;justify-content:center;
+    font-family:var(--sans);-webkit-font-smoothing:antialiased;
+  }
+  #screen{
+    width:1240px;height:880px;overflow:hidden;background:var(--bg);
+    display:flex;flex-direction:column;color:var(--ink);
+  }
+  .n{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+
+  /* ---------------- 判断带（航显） ---------------- */
+  [data-block="topbar"]{
+    flex:0 0 58px;height:58px;
+    background:#1b1d21;color:#fff;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 18px 0 20px;
+  }
+  .b-left{display:flex;align-items:baseline;gap:14px;min-width:0}
+  .b-tag{
+    font-size:9.5px;letter-spacing:.22em;color:#8f9298;
+    border:1px solid #3a3d43;padding:3px 6px 2px;line-height:1;
+  }
+  .b-say{font-size:17px;font-weight:600;letter-spacing:.01em;color:#fff;white-space:nowrap}
+  .b-say em{font-style:normal;font-variant-numeric:tabular-nums}
+  .b-sub{
+    font-size:12.5px;color:#a9acb2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .b-right{display:flex;align-items:center;gap:0;flex:0 0 auto}
+  .ratio{display:flex;flex-direction:column;align-items:flex-end;gap:3px;padding:0 16px}
+  .ratio:last-child{padding-right:0}
+  .ratio + .ratio{border-left:1px solid #34373d}
+  .ratio b{font-size:23px;font-weight:600;line-height:1;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--warn-d)}
+  .ratio i{font-style:normal;font-size:9.5px;letter-spacing:.16em;color:#8f9298}
+
+  /* ---------------- 导航（标签栏） ---------------- */
+  [data-block="nav"]{
+    flex:0 0 32px;height:32px;
+    background:#f4f4f2;border-bottom:1px solid var(--line);
+    display:flex;align-items:stretch;padding-left:8px;
+  }
+  .tab{
+    display:flex;align-items:center;padding:0 15px;
+    font-size:11px;color:var(--sub);border-left:1px solid #e7e7e4;
+    position:relative;
+  }
+  .tab:first-child{border-left:0}
+  .tab.on{background:var(--card);color:var(--ink);font-weight:600}
+  .tab.on::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--ink)}
+  .nav-tail{
+    margin-left:auto;display:flex;align-items:center;padding-right:14px;
+    font-size:9.5px;letter-spacing:.18em;color:#a3a6ab;
+  }
+
+  /* ---------------- 板面网格：3 行 × 4 列槽位 ---------------- */
+  .board{
+    flex:1 1 auto;min-height:0;
+    padding:12px 16px 14px;
+    display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    grid-template-rows:repeat(3,minmax(0,1fr));
+    gap:10px;
+  }
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:2px;
+    min-width:0;min-height:0;overflow:hidden;
+    padding:9px 11px 10px;
+    display:flex;flex-direction:column;
+  }
+  .s2{grid-column:span 2}
+  .s3{grid-column:span 3}
+  .ch{
+    display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+    padding-bottom:7px;margin-bottom:8px;border-bottom:1px solid var(--line-soft);
+    flex:0 0 auto;
+  }
+  .ch-l{font-size:10px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+  .ch-r{font-size:10px;color:var(--muted);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ch-r.warn{color:var(--warn)}
+  .body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+
+  /* ---------- 判断依据 ---------- */
+  .subsay{
+    font-size:12.5px;color:var(--ink-2);line-height:1.5;letter-spacing:.01em;
+  }
+  .stats{display:flex;margin:18px 0 0}
+  .stat{flex:1 1 0;min-width:0;padding-right:10px}
+  .stat + .stat{padding-left:12px;border-left:1px solid var(--line-soft)}
+  .stat b{
+    display:block;font-size:27px;font-weight:600;line-height:1.05;letter-spacing:-.01em;
+    font-variant-numeric:tabular-nums;
+  }
+  .stat b.warn{color:var(--warn)}
+  .stat i{display:block;font-style:normal;font-size:10px;letter-spacing:.1em;color:var(--muted);margin-top:5px}
+  .concl{
+    margin-top:auto;padding-top:10px;border-top:1px solid var(--line-soft);
+    font-size:12.5px;line-height:1.62;color:var(--ink-2);
+    text-wrap:balance;          /* 避免「住。」这类孤字成行 */
+  }
+  /* 同刻度对比：20 与 901 */
+  .vs{margin-top:18px}
+  .vs-bar{position:relative;height:10px;background:#ebeae6}
+  .vs-bar i{position:absolute;left:0;top:0;bottom:0;min-width:3px;background:var(--bad)}
+  .vs-bar b{position:absolute;right:0;top:-5px;width:1px;height:18px;background:var(--ink)}
+  .vs-lab{
+    display:flex;justify-content:space-between;margin-top:6px;
+    font-size:9.5px;letter-spacing:.08em;color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+
+  /* ---------- 播放分布 ---------- */
+  .spark{flex:1 1 auto;min-height:0;margin-top:2px}
+  .spark svg{display:block;width:100%;height:100%;overflow:visible}
+  .spark-foot{
+    display:flex;justify-content:space-between;align-items:baseline;
+    font-size:10px;letter-spacing:.06em;color:var(--muted);padding-top:6px;
+  }
+  .spark-foot b{font-size:11px;color:var(--bad);font-weight:600;font-variant-numeric:tabular-nums}
+
+  /* ---------- 留存 ---------- */
+  .ret{padding:8px 0;border-bottom:1px solid var(--line-soft)}
+  .ret:last-child{border-bottom:0}
+  .ret:first-child{padding-top:2px}
+  .ret-top{display:flex;align-items:baseline;gap:8px}
+  .ret-name{font-size:11px;color:var(--ink-2);flex:1 1 auto;min-width:0}
+  .ret-v{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .ret-v.warn{color:var(--warn)}
+  .ret-v.dim{color:var(--muted)}
+  .ret-badge{
+    font-size:9.5px;letter-spacing:.06em;padding:2px 4px 1px;line-height:1;
+    border:1px solid rgba(31,122,92,.35);color:var(--good);white-space:nowrap;
+  }
+  .ret-badge.warn{border-color:rgba(150,99,26,.45);color:var(--warn);background:rgba(150,99,26,.07)}
+  .ret-badge.grey{border-color:#dededa;color:var(--muted)}
+  .scale{
+    position:relative;height:5px;background:#f0f0ed;margin-top:8px;
+  }
+  .scale .zone{position:absolute;top:0;bottom:0;background:var(--good-soft)}
+  .scale .edge{position:absolute;top:-3px;width:1px;height:11px;background:#c8c9c5}
+  .scale .mk{position:absolute;top:-4px;width:2px;height:11px;background:var(--ink)}
+  .scale-x{
+    position:relative;height:11px;margin-top:6px;
+    font-size:9.5px;color:#a3a6ab;font-variant-numeric:tabular-nums;letter-spacing:.04em;
+  }
+  .scale-x span{position:absolute;top:0;line-height:1}
+  .scale-x .x0{left:0}
+  .scale-x .x1{right:0}
+  .scale-x .xm{transform:translateX(-50%)}
+
+  /* ---------- 5 条偏低作品 ---------- */
+  .wrow{
+    display:grid;grid-template-columns:22px minmax(0,1fr) 168px 46px;
+    align-items:center;gap:10px;
+    flex:1 1 0;min-height:0;border-top:1px solid var(--line-soft);
+  }
+  .wrow.head{
+    flex:0 0 22px;height:22px;border-top:0;border-bottom:1px solid var(--line-soft);
+    font-size:9.5px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;
+  }
+  .wrow .rk{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .wrow .tt{
+    font-size:12.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .wrow .bar{height:7px;background:#f2f2ef;position:relative}
+  .wrow .bar span{position:absolute;left:0;top:0;bottom:0;background:var(--bad);opacity:.82}
+  .wrow .vv{
+    text-align:right;font-size:12.5px;font-weight:600;
+    font-variant-numeric:tabular-nums;color:var(--bad);
+  }
+
+  /* ---------- 发布热力 ---------- */
+  .heat{display:grid;grid-template-columns:34px repeat(7,minmax(0,1fr));gap:3px;flex:1 1 auto;min-height:0}
+  .heat .ax{
+    font-size:9.5px;color:#a3a6ab;display:flex;align-items:center;
+    letter-spacing:.04em;font-variant-numeric:tabular-nums;
+  }
+  .heat .ax.c{justify-content:center;align-items:flex-end;padding-bottom:2px}
+  .heat .cell{background:#f4f4f2}
+  .heat .h1{background:rgba(27,29,33,.10)}
+  .heat .h2{background:rgba(27,29,33,.22)}
+  .heat .h3{background:rgba(27,29,33,.36)}
+  .heat .h4{background:rgba(27,29,33,.52)}
+  .heat-legend{
+    display:flex;align-items:center;gap:5px;padding-top:7px;
+    font-size:9.5px;color:#a3a6ab;letter-spacing:.06em;
+  }
+  .heat-legend .sw{width:9px;height:9px;display:block}
+
+  /* ---------- 账号 ---------- */
+  .meta{display:flex;flex-direction:column;justify-content:space-between;flex:1 1 auto;min-height:0}
+  .meta-row{
+    display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+    padding:6px 0;border-bottom:1px solid var(--line-soft);
+  }
+  .meta-row:last-child{border-bottom:0}
+  .meta-row i{font-style:normal;font-size:10px;letter-spacing:.1em;color:var(--muted)}
+  .meta-row b{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+  .meta-row b.big{font-size:12.5px}
+  .dot-ok{
+    width:5px;height:5px;background:var(--good);display:inline-block;
+    margin-right:5px;vertical-align:1px;
+  }
+
+  /* ---------- 改法 ---------- */
+  [data-block="action"]{border-top:3px solid var(--ink)}
+  [data-block="action"] .ch-l{color:var(--ink);font-weight:600;letter-spacing:.2em}
+  .fixline{font-size:12.5px;line-height:1.55;color:var(--ink);font-weight:600;margin-bottom:8px}
+  .step{
+    display:grid;grid-template-columns:24px minmax(0,1fr);
+    gap:8px;align-items:center;flex:1 1 0;min-height:0;border-top:1px dashed #e6e6e2;
+    font-size:12.5px;line-height:1.5;color:var(--ink-2);
+  }
+  .step b{font-size:10px;color:var(--muted);font-weight:400;letter-spacing:.08em;padding-top:2px}
+
+  /* ---------- 深入 ---------- */
+  .deep{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+  .deep-row{
+    flex:1 1 0;min-height:0;
+    display:flex;align-items:center;gap:8px;
+    border-top:1px solid var(--line-soft);
+  }
+  .deep-row:first-child{border-top:0}
+  .deep-t{flex:1 1 auto;min-width:0}
+  .deep-t b{display:block;font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.3}
+  .deep-t i{
+    display:block;font-style:normal;font-size:10px;color:var(--muted);
+    letter-spacing:.02em;line-height:1.4;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .chev{font-size:11px;color:#c2c3bf;line-height:1}
+</style>
+</head>
+<body>
+<div id="screen">
+
+  <!-- ============ 判断带 ============ -->
+  <header data-block="topbar">
+    <div class="b-left">
+      <span class="b-tag">判断</span>
+      <span class="b-say"><em>16</em> 条作品播放明显偏低</span>
+      <span class="b-sub">只有账号中位数的 2%，而且推进来的人也没留住</span>
+    </div>
+    <div class="b-right">
+      <div class="ratio"><b class="n">2%</b><i>占中位数</i></div>
+      <div class="ratio"><b class="n">58%</b><i>2 秒跳出</i></div>
+    </div>
+  </header>
+
+  <!-- ============ 导航 ============ -->
+  <nav data-block="nav">
+    <span class="tab on">概览</span>
+    <span class="tab">作品</span>
+    <span class="tab">诊断</span>
+    <span class="tab">权重</span>
+    <span class="tab">定位</span>
+    <span class="tab">合规</span>
+    <span class="tab">知识</span>
+    <span class="tab">数据源</span>
+    <span class="tab">设置</span>
+    <span class="nav-tail">v0.7.1</span>
+  </nav>
+
+  <div class="board">
+
+    <!-- ---------- 1 判断依据 ---------- -->
+    <section class="card s2" data-block="judgement">
+      <div class="ch"><span class="ch-l">判断依据</span><span class="ch-r">中位数样本 39 条</span></div>
+      <div class="body">
+        <div class="subsay">只有账号中位数的 2%，而且推进来的人也没留住</div>
+        <div class="stats">
+          <div class="stat"><b class="n">20</b><i>这条播放</i></div>
+          <div class="stat"><b class="n warn">2%</b><i>占中位数</i></div>
+          <div class="stat"><b class="n">901</b><i>账号中位数</i></div>
+        </div>
+        <div class="vs">
+          <div class="vs-bar"><i style="width:2.2%"></i><b></b></div>
+          <div class="vs-lab"><span>这条 20</span><span>账号中位数 901</span></div>
+        </div>
+        <div class="concl">这 20 播放，2 秒就划走一半多、5 秒只剩三成，两项都没到健康线：平台其实推了，但推来的人没留住。</div>
+      </div>
+    </section>
+
+    <!-- ---------- 2 播放分布 ---------- -->
+    <section class="card" data-block="chart-spark">
+      <div class="ch"><span class="ch-l">播放分布</span><span class="ch-r">近 20 条</span></div>
+      <div class="body">
+        <div class="spark">
+          <svg viewBox="0 0 260 92" preserveAspectRatio="none" aria-label="近 20 条播放趋势">
+            <line x1="0" y1="20" x2="260" y2="20" stroke="#c9cac6" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+            <polyline points="4,20 17.3,10 30.5,26 43.8,34 57,12 70.3,30 83.6,40 96.8,22 110.1,48 123.4,34 136.6,54 149.9,42 163.2,62 176.4,48 189.7,66 203,74 216.2,64 229.5,80 242.8,86 256,88"
+              fill="none" stroke="#1b1d21" stroke-width="1.4" vector-effect="non-scaling-stroke"/>
+            <circle cx="256" cy="88" r="2.8" fill="#a32b22"/>
+          </svg>
+        </div>
+        <div class="spark-foot"><span>虚线 = 账号中位数 901</span><span>最新一条 <b>20</b></span></div>
+      </div>
+    </section>
+
+    <!-- ---------- 3 留存阈值 ---------- -->
+    <section class="card" data-block="vitals">
+      <div class="ch"><span class="ch-l">留存</span><span class="ch-r">阈值判定</span></div>
+      <div class="body">
+        <div class="ret">
+          <div class="ret-top">
+            <span class="ret-name">2 秒跳出</span>
+            <span class="ret-v warn n">58%</span>
+            <span class="ret-badge warn">健康 ≤40%</span>
+          </div>
+          <div class="scale">
+            <span class="zone" style="left:0;width:66.7%"></span>
+            <span class="edge" style="left:66.7%"></span>
+            <span class="mk" style="left:96.7%"></span>
+          </div>
+          <div class="scale-x"><span class="x0">0</span><span class="xm" style="left:66.7%">40</span><span class="x1">60</span></div>
+        </div>
+
+        <div class="ret">
+          <div class="ret-top">
+            <span class="ret-name">5 秒完播</span>
+            <span class="ret-v warn n">33%</span>
+            <span class="ret-badge warn">健康 ≥45%</span>
+          </div>
+          <div class="scale">
+            <span class="zone" style="left:45%;width:55%"></span>
+            <span class="edge" style="left:45%"></span>
+            <span class="mk" style="left:33%"></span>
+          </div>
+          <div class="scale-x"><span class="x0">0</span><span class="xm" style="left:45%">45</span><span class="x1">100</span></div>
+        </div>
+
+        <div class="ret">
+          <div class="ret-top">
+            <span class="ret-name">完播率</span>
+            <span class="ret-v dim n">—</span>
+            <span class="ret-badge grey">次日才有</span>
+          </div>
+          <div class="scale" style="background:repeating-linear-gradient(90deg,#eceae6 0 5px,transparent 5px 9px)"></div>
+          <div class="scale-x"><span class="x0">0</span><span class="x1">100</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- 4 5 条偏低作品 ---------- -->
+    <section class="card s3" data-block="list">
+      <div class="ch">
+        <span class="ch-l">5 条偏低作品</span>
+        <span class="ch-r">条形刻度 0–100 · 账号中位数 901 不在刻度内</span>
+      </div>
+      <div class="body">
+        <div class="wrow head"><span>#</span><span>标题</span><span></span><span style="text-align:right">播放</span></div>
+        <div class="wrow">
+          <span class="rk n">01</span>
+          <span class="tt">工业相机标定板夹具如何适配多种规格？3D打印能小批量改版吗？</span>
+          <span class="bar"><span style="width:20%"></span></span>
+          <span class="vv n">20</span>
+        </div>
+        <div class="wrow">
+          <span class="rk n">02</span>
+          <span class="tt">实验仪器透明观察窗如何快速评审？3D打印能把结构一起做出来吗？</span>
+          <span class="bar"><span style="width:23%"></span></span>
+          <span class="vv n">23</span>
+        </div>
+        <div class="wrow">
+          <span class="rk n">03</span>
+          <span class="tt">汽车进气歧管内部气道怎么定制？3D打印能整合分支接口吗？</span>
+          <span class="bar"><span style="width:41%"></span></span>
+          <span class="vv n">41</span>
+        </div>
+        <div class="wrow">
+          <span class="rk n">04</span>
+          <span class="tt">你是不是也以为这是注塑件</span>
+          <span class="bar"><span style="width:72%"></span></span>
+          <span class="vv n">72</span>
+        </div>
+        <div class="wrow">
+          <span class="rk n">05</span>
+          <span class="tt">展会前一周要出样品，开模根本来不及</span>
+          <span class="bar"><span style="width:78%"></span></span>
+          <span class="vv n">78</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- 5 发布热力 ---------- -->
+    <section class="card" data-block="chart-heat">
+      <div class="ch"><span class="ch-l">发布时段</span><span class="ch-r">近 30 天</span></div>
+      <div class="body">
+        <div class="heat">
+          <span class="ax"></span>
+          <span class="ax c">一</span><span class="ax c">二</span><span class="ax c">三</span><span class="ax c">四</span><span class="ax c">五</span><span class="ax c">六</span><span class="ax c">日</span>
+
+          <span class="ax n">06–12</span>
+          <span class="cell"></span><span class="cell h1"></span><span class="cell"></span><span class="cell h1"></span><span class="cell h2"></span><span class="cell h1"></span><span class="cell"></span>
+
+          <span class="ax n">12–18</span>
+          <span class="cell h1"></span><span class="cell h1"></span><span class="cell h2"></span><span class="cell"></span><span class="cell h1"></span><span class="cell"></span><span class="cell h1"></span>
+
+          <span class="ax n">18–22</span>
+          <span class="cell h3"></span><span class="cell h4"></span><span class="cell h3"></span><span class="cell h4"></span><span class="cell h3"></span><span class="cell h2"></span><span class="cell h2"></span>
+
+          <span class="ax n">22–06</span>
+          <span class="cell h1"></span><span class="cell"></span><span class="cell h1"></span><span class="cell h2"></span><span class="cell h1"></span><span class="cell h2"></span><span class="cell h3"></span>
+        </div>
+        <div class="heat-legend">
+          <span>少</span>
+          <span class="sw" style="background:#f4f4f2"></span>
+          <span class="sw" style="background:rgba(27,29,33,.10)"></span>
+          <span class="sw" style="background:rgba(27,29,33,.22)"></span>
+          <span class="sw" style="background:rgba(27,29,33,.36)"></span>
+          <span class="sw" style="background:rgba(27,29,33,.52)"></span>
+          <span>多</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- 6 账号 ---------- -->
+    <section class="card" data-block="meta">
+      <div class="ch"><span class="ch-l">账号</span><span class="ch-r">本地</span></div>
+      <div class="body">
+        <div class="meta">
+          <div class="meta-row"><i>账号</i><b class="big">3D打印小艺</b></div>
+          <div class="meta-row"><i>同步</i><b><span class="dot-ok"></span>1 小时前</b></div>
+          <div class="meta-row"><i>作品</i><b class="n">46 条</b></div>
+          <div class="meta-row"><i>中位数样本</i><b class="n">39 条</b></div>
+          <div class="meta-row"><i>账号中位数</i><b class="n">901</b></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- 7 改法 ---------- -->
+    <section class="card s2" data-block="action">
+      <div class="ch"><span class="ch-l">改法</span><span class="ch-r">先别动选题</span></div>
+      <div class="body">
+        <div class="fixline">先别动选题——前 5 秒修好，同样的选题能多活一倍。</div>
+        <div class="step"><b>01</b><span>第一帧直接上结果</span></div>
+        <div class="step"><b>02</b><span>删掉开场白</span></div>
+        <div class="step"><b>03</b><span>第 4–5 秒放一句反常识的判断</span></div>
+      </div>
+    </section>
+
+    <!-- ---------- 8 深入 ---------- -->
+    <section class="card" data-block="entries">
+      <div class="ch"><span class="ch-l">深入</span><span class="ch-r">4 个入口</span></div>
+      <div class="deep">
+        <div class="deep-row">
+          <div class="deep-t"><b>作品拆解</b><i>46 条作品</i></div><span class="chev">›</span>
+        </div>
+        <div class="deep-row">
+          <div class="deep-t"><b>播放预期</b><i>用你自己的历史作品比高低</i></div><span class="chev">›</span>
+        </div>
+        <div class="deep-row">
+          <div class="deep-t"><b>标题规律</b><i>钩子 + 长度 + T+1/T+7</i></div><span class="chev">›</span>
+        </div>
+        <div class="deep-row">
+          <div class="deep-t"><b>合规复核</b><i>词命中后做语境判断</i></div><span class="chev">›</span>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+</body>
+</html>

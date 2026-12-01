@@ -5,6 +5,7 @@ import Panel from '../components/Panel.vue'
 import Meter from '../components/Meter.vue'
 import Empty from '../components/Empty.vue'
 import Icon from '../components/Icon.vue'
+import ReadingOrder from '../components/ReadingOrder.vue'
 
 const pos = computed(() => appState.bundle?.positioning ?? null)
 
@@ -29,10 +30,19 @@ function opacityOf(count: number): number {
 
 <template>
   <div v-if="pos" class="pos-page">
+    <ReadingOrder
+      :steps="[
+        { label: '先看系统怎么定义你', hint: '一句话定位和主赛道，是推荐系统给你的标签' },
+        { label: '再对两个指标', hint: '垂直度低于 70%、一致度低于 50%，标签就在变模糊' },
+        { label: '最后看漂移', hint: '主动破圈是有意为之，随机漂移会让推荐变差' }
+      ]"
+      note="先确认标签"
+    />
+
     <Panel :padded="true" class="head-card" tone="accent">
       <div class="head-body">
         <div class="col gap-2 grow">
-          <p class="t-tiny">系统眼里的你</p>
+          <p class="t-tiny">01 · 系统眼里的你</p>
           <h2 class="headline">{{ pos.headline }}</h2>
           <p class="t-sub">{{ pos.audience }}</p>
         </div>
@@ -43,7 +53,7 @@ function opacityOf(count: number): number {
     </Panel>
 
     <div class="grid-2">
-      <Panel title="两个关键指标" desc="垂直度看集中，一致性看是否在漂移">
+      <Panel title="02 · 两个关键指标" desc="垂直度看集中，一致性看是否在漂移">
         <div class="meters">
           <Meter
             label="选题垂直度"
@@ -83,7 +93,7 @@ function opacityOf(count: number): number {
       </Panel>
     </div>
 
-    <Panel title="内容漂移" desc="近期新出现的话题，与消失的话题">
+    <Panel title="03 · 内容漂移" desc="近期新出现的话题，与消失的话题">
       <div v-if="pos.drift.length" class="drift">
         <div v-for="d in pos.drift" :key="d.term + d.direction" class="drift-item">
           <Icon :name="d.direction === 'gone' || d.direction === 'down' ? 'down' : 'up'" :size="13" :class="d.direction === 'gone' || d.direction === 'down' ? 'gone' : 'new'" />

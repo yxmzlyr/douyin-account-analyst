@@ -2,13 +2,15 @@
 import { computed, ref } from 'vue'
 import { appState } from '../composables/useApp'
 import type { Video } from '@shared/types'
-import { pct, num, relDays, duration, LEVEL_TAG } from '../utils/format'
+import { pct, num, pubTime, dateTime, timeUncertain, duration, LEVEL_TAG } from '../utils/format'
 import { benchmarkFor } from '@shared/core/benchmarks'
+import { annotateVideos, type Tier, type ValueKind } from '@shared/core/title'
 import Panel from '../components/Panel.vue'
 import Icon from '../components/Icon.vue'
 import Meter from '../components/Meter.vue'
 import Empty from '../components/Empty.vue'
 import VideoDrawer from '../components/VideoDrawer.vue'
+import ReadingOrder from '../components/ReadingOrder.vue'
 
 const query = ref('')
 const sort = ref<'new' | 'play' | 'finish' | 'exit'>('new')
@@ -16,6 +18,7 @@ const filter = ref<'all' | 'good' | 'warn'>('all')
 const drawerId = ref<string | null>(null)
 
 const videos = computed(() => appState.bundle?.videos ?? [])
+const annotations = computed(() => annotateVideos(videos.value, appState.bundle?.playMedian ?? 0))
 const findingsByVideo = computed(() => {
   const map = new Map<string, number>()
   for (const f of appState.bundle?.compliance.findings ?? []) {
@@ -61,6 +64,18 @@ function exitLevel(v: Video) {
   return 'bad'
 }
 
+function annotation(v: Video) {
+  return annotations.value.get(v.awemeId)
+}
+
+function tierClass(tier: Tier): string {
+  return `tier-${tier}`
+}
+
+function valueClass(kind: ValueKind): string {
+  return kind === 'utility' ? 'tag-good' : kind === 'emotion' ? 'tag-warn' : kind === 'balanced' ? 'tag-accent' : ''
+}
+
 const rows = computed(() => {
   const q = query.value.trim()
   let list = videos.value.filter((v) => (q ? v.title.includes(q) || v.tags.some((t) => t.includes(q)) : true))
@@ -79,10 +94,35 @@ const counts = computed(() => ({
   good: videos.value.filter((v) => ['good', 'ok'].includes(String(finishLevel(v)))).length,
   warn: videos.value.filter((v) => ['warn', 'bad'].includes(String(finishLevel(v))) || ['warn', 'bad'].includes(String(exitLevel(v)))).length
 }))
+
+/** 表格上方的一句话结论：先把"哪一类问题最多"说清楚，再让人往下筛 */
+const summary = computed(() => {
+  if (!videos.value.length) return ''
+  const hookBad = videos.value.filter((v) => ['warn', 'bad'].includes(String(finishLevel(v)))).length
+  const weak = videos.value.filter((v) => annotation(v)?.tier.tier === 'small').length
+  const parts = [`${videos.value.length} 条作品`]
+  if (counts.value.warn) parts.push(`${counts.value.warn} 条需关注`)
+  if (hookBad) parts.push(`${hookBad} 条 5 秒完播没到健康线`)
+  if (weak) parts.push(`${weak} 条播放偏弱`)
+  const tail = hookBad > 0 ? '先修这些的开头，再谈选题' : '留存没问题，重点看分级和标题'
+  return `${parts.join('，')}。${tail}。`
+})
 </script>
 
 <template>
-  <Panel :padded="false">
+  <div class="videos-page">
+    <ReadingOrder
+      :steps="[
+        { label: '先扫留存', hint: '5 秒完播低于 45%、或 2 秒跳出高于 50% 的，问题在开头' },
+        { label: '再看分级', hint: '「偏弱」是低于账号中位数 60%，只和自己比' },
+        { label: '点开单条', hint: '看标题钩子、卡在第几秒、T+1 与 T+7 有没有接住' }
+      ]"
+      note="先留存，后标题"
+    />
+
+    <p v-if="summary" class="summary-line">{{ summary }}</p>
+
+    <Panel :padded="false">
     <div class="toolbar">
       <div class="seg">
         <button class="seg-btn" :class="{ on: filter === 'all' }" @click="filter = 'all'">全部 {{ counts.all }}</button>
@@ -121,7 +161,16 @@ const counts = computed(() => ({
           <span class="col grow gap-1">
             <span class="t-body title clamp-2">{{ v.title }}</span>
             <span class="row gap-2 meta">
-              <span class="t-tiny">{{ relDays(v.publishAt) }}</span>
+              <span class="pub-time" :title="`发布时间：${dateTime(v.publishAt)}`">{{ pubTime(v.publishAt) }}</span>
+              <span v-if="timeUncertain(v.publishAt, v.capturedAt)" class="tag tag-warn" title="接口里没带发布时间，显示的是同步时刻，建议重新同步一次确认">
+                时间待确认
+              </span>
+              <span v-if="annotation(v)" class="tag tier-tag" :class="tierClass(annotation(v)!.tier.tier)" :title="`约为账号中位数的 ${annotation(v)!.tier.multiple.toFixed(1)} 倍`">
+                {{ annotation(v)!.tier.label }}
+              </span>
+              <span v-if="annotation(v) && annotation(v)!.value.kind !== 'unknown'" class="tag" :class="valueClass(annotation(v)!.value.kind)" :title="annotation(v)!.value.note">
+                {{ annotation(v)!.value.label }}
+              </span>
               <span v-if="v.metrics.playCount < 100" class="tag tag-warn" title="播放太少，留存指标不能用于下结论">样本不足</span>
               <span v-for="t in v.tags.slice(0, 2)" :key="t" class="tag">#{{ t }}</span>
             </span>
@@ -154,9 +203,23 @@ const counts = computed(() => ({
   </Panel>
 
   <VideoDrawer :video-id="drawerId" @close="drawerId = null" />
+  </div>
 </template>
 
 <style scoped>
+.videos-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.summary-line {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  padding-left: 2px;
+}
+
 .toolbar {
   display: flex;
   align-items: center;
@@ -295,6 +358,40 @@ const counts = computed(() => ({
 
 .meta {
   gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pub-time {
+  font-family: var(--font-num);
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+.tier-tag {
+  font-weight: 600;
+}
+
+.tier-super,
+.tier-big {
+  color: var(--signal);
+  background: var(--signal-soft);
+}
+
+.tier-mid {
+  color: var(--gold);
+  background: #f7f0e5;
+}
+
+.tier-normal {
+  color: var(--sub);
+  background: var(--surface-3);
+}
+
+.tier-small {
+  color: var(--muted);
+  background: var(--surface-3);
 }
 
 .col-num {

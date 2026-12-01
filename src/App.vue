@@ -128,6 +128,9 @@ onMounted(async () => {
         >
           <Icon :name="item.icon" :size="18" />
           <span>{{ item.label }}</span>
+          <span v-if="item.path === '/videos'" class="nav-new">分析</span>
+          <span v-if="item.path === '/weight'" class="nav-new">预期</span>
+          <span v-if="item.path === '/knowledge'" class="nav-new">规律</span>
         </RouterLink>
       </nav>
 
@@ -300,6 +303,18 @@ onMounted(async () => {
   color: var(--ink);
 }
 
+.nav-new {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  color: var(--signal);
+  background: var(--signal-soft);
+  font-size: 8px;
+  line-height: 1.2;
+}
+
 .nav-item.active::before {
   content: '';
   position: absolute;
@@ -337,9 +352,10 @@ onMounted(async () => {
 /* 概览页顶栏：与内容左右边缘对齐，标题让位给 34px 判断句 */
 .topbar-page {
   width: 100%;
-  max-width: 1024px;
+  max-width: 1260px;
   margin: 0 auto;
   padding: 18px 32px 10px;
+  justify-content: flex-end;
 }
 
 .head-gone {

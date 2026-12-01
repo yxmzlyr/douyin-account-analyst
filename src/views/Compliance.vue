@@ -17,6 +17,8 @@ import Panel from '../components/Panel.vue'
 import Ring from '../components/Ring.vue'
 import Empty from '../components/Empty.vue'
 import Icon from '../components/Icon.vue'
+import ReadingOrder from '../components/ReadingOrder.vue'
+import { judgeExpertise } from '@shared/core/expertise'
 
 const report = computed(() => appState.bundle?.compliance ?? null)
 const tier = ref<'all' | Severity>('all')
@@ -53,12 +55,25 @@ async function runDeep(): Promise<void> {
 }
 
 const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险', low: '提示' }
+
+/** 内容专业度：合规看"会不会被限"，这里看"圈外人读不读得下去" */
+const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpertise(text.value) : null))
 </script>
 
 <template>
   <div v-if="report" class="cmp">
+    <ReadingOrder
+      :steps="[
+        { label: '先看风险分', hint: '分数只说明文案没触发规则，不解释播放；高风险会直接压推荐' },
+        { label: '再自测新文案', hint: '把标题和口播稿粘进来，改完再发，比事后删除便宜' },
+        { label: '最后逐条改历史', hint: '按高风险 → 中风险 → 提示的顺序处理，先改导流与绝对化' }
+      ]"
+      note="只查风险"
+    />
+
     <div class="grid-top">
       <Panel :padded="true">
+        <p class="kicker">01 · 风险分</p>
         <div class="score-body">
           <Ring :value="report.score" :size="132" label="合规健康分" />
           <div class="col gap-2 grow">
@@ -100,7 +115,7 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
         </div>
       </Panel>
 
-      <Panel title="发布前自测" desc="把标题、文案、口播稿粘进来，改完再发">
+      <Panel title="02 · 发布前自测" desc="把标题、文案、口播稿粘进来，改完再发">
         <textarea v-model="text" class="field ta" rows="5" placeholder="例：这是最好用的剪辑顺序，100% 提升完播，加V领取模板" />
         <div class="row gap-2 mt">
           <button class="btn btn-primary btn-sm" :disabled="checking || !text.trim()" @click="checkText">
@@ -111,6 +126,21 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
             内容层 {{ report?.activeRuleCount ?? 0 }} 条 / 全库 {{ report?.ruleCount ?? 0 }} 条 · 含谐音与符号规避识别
           </span>
         </div>
+        <div v-if="expertise" class="expertise" :data-level="expertise.level">
+          <div class="row-between exp-head">
+            <span class="kicker">内容专业度</span>
+            <span class="exp-score num">{{ expertise.score }}<em>/100</em></span>
+          </div>
+          <p class="exp-label">{{ expertise.label }}</p>
+          <p class="t-sub exp-advice">{{ expertise.advice }}</p>
+          <div v-if="expertise.terms.length || expertise.params.length" class="exp-hits">
+            <span v-for="t in expertise.terms.slice(0, 6)" :key="t.term" class="tag tag-warn">{{ t.term }} ×{{ t.count }}</span>
+            <span v-for="p in expertise.params.slice(0, 4)" :key="p" class="tag">{{ p }}</span>
+            <span v-for="a in expertise.acronyms.slice(0, 4)" :key="a" class="tag">{{ a }}</span>
+          </div>
+          <p class="t-tiny exp-rewrite">{{ expertise.rewrite }}</p>
+        </div>
+
         <div v-if="checked" class="text-results">
           <p v-if="!textFindings.length" class="ok-line"><Icon name="check" :size="14" /> 未命中规则库，不等于平台不会判定。可以发布，但看 24 小时数据：推荐占比、2 秒跳出才是判决书。</p>
           <div v-for="(f, i) in textFindings" :key="i" class="finding">
@@ -139,7 +169,7 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
     </div>
 
     <Panel
-      title="历史作品命中"
+      title="03 · 历史作品命中"
       :desc="`共 ${report.findings.length} 处 · 内容层 ${report.activeRuleCount}/${report.ruleCount} 条规则生效`"
     >
       <template #actions>
@@ -200,6 +230,14 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  margin-bottom: 10px;
 }
 
 .grid-top {
@@ -450,5 +488,62 @@ const SEV_TEXT: Record<Severity, string> = { high: '高风险', mid: '中风险'
   .grid-top {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- 内容专业度：和合规分开放，一个查风险，一个查"读不读得下去" ---------- */
+.expertise {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--surface-2);
+}
+
+.expertise[data-level='expert'] {
+  border-left-color: var(--warn);
+}
+
+.exp-head {
+  align-items: baseline;
+}
+
+.exp-score {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1;
+}
+
+.exp-score em {
+  margin-left: 2px;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.exp-label {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.exp-advice {
+  margin-top: 6px;
+  line-height: 1.75;
+}
+
+.exp-hits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.exp-rewrite {
+  margin-top: 9px;
+  line-height: 1.7;
+  color: var(--muted);
 }
 </style>

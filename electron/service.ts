@@ -13,7 +13,9 @@ import type {
 } from '@shared/types'
 import { analyzeFunnel, aggregateFunnel } from '@shared/core/funnel'
 import { computeWeight } from '@shared/core/weight'
-import { classifyGrowth } from '@shared/core/growth'
+import { classifyGrowth, trackingOf } from '@shared/core/growth'
+import { predictRange, positionOf } from '@shared/core/stats'
+import { reviewTitle } from '@shared/core/title'
 import { analyzeTitleWords } from './titlewords'
 import { analyzePositioning } from '@shared/core/positioning'
 import { buildAdvice } from '@shared/core/advisor'
@@ -151,6 +153,7 @@ export function getBundle(force = false): AnalysisBundle {
     profile,
     account,
     videos,
+    predict: predictRange(videos),
     playMedian,
     isDemo,
     weight,
@@ -173,7 +176,14 @@ export function getVideoDetail(profileId: string, awemeId: string): VideoDetail 
     video,
     funnel: analyzeFunnel(video.metrics, ctx),
     findings: bundle.compliance.findings.filter((f) => f.videoId === awemeId),
-    growth: classifyGrowth(metricsHistory(awemeId))
+    growth: classifyGrowth(metricsHistory(awemeId)),
+    tracking: trackingOf(video.publishAt, metricsHistory(awemeId)),
+    band: (() => {
+      const pos = positionOf(bundle.videos, awemeId)
+      if (!pos) return null
+      return { band: pos.band.band, label: pos.band.label, z: pos.band.z, percentile: pos.percentile }
+    })(),
+    review: reviewTitle(video.title)
   }
 }
 

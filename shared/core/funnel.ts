@@ -141,8 +141,41 @@ const DIAGNOSIS: Record<string, (m: VideoMetrics) => Diagnosis> = {
 function distributionDiagnosis(m: VideoMetrics, median: number): Diagnosis {
   const ratio = median > 0 ? m.playCount / median : 0
   const times = m.playCount > 0 ? (median / m.playCount).toFixed(1) : '∞'
-  const retentionOk =
-    m.exit2s !== null && m.finish5s !== null && m.exit2s <= 0.4 && m.finish5s >= 0.45
+  const hasRetention = m.exit2s !== null && m.finish5s !== null
+  const retentionOk = hasRetention && m.exit2s! <= 0.4 && m.finish5s! >= 0.45
+
+  // ③ 数据还没回来：不能拿"没有数"当"数不好"。
+  // 旧版在这里直接落进"没留住"分支，于是会出现「2 秒跳出 —、5 秒完播 —，两项都没到健康线」
+  // 这种拿空值当证据的结论，还会顺手让人去改前 5 秒——改错方向的成本比不改高。
+  if (!hasRetention) {
+    return {
+      stage: 'distribution',
+      headline: '播放偏低，但留存数据还没回来',
+      cause: `这条 ${m.playCount} 次播放，同期账号中位数 ${Math.round(median)}，差了 ${times} 倍。播放这端没出问题，是点开的人少。留存（2 秒跳出、5 秒完播）要次日才回填，现在还判不了"点开的人到底留没留"——而这两件事的改法完全相反，所以今天先别动片子。`,
+      actions: [
+        {
+          title: '今天只放宽入口，别改前 5 秒',
+          detail:
+            '没有留存数据就动开头，等于蒙着眼睛动剪刀：如果真正的原因是选题太窄，改开头只会把唯一做对的地方改坏。今天能做的只有把门头放宽——标题和封面往大众靠一点，同一支片子就能多进一个流量池。',
+          metric: '播放量'
+        },
+        {
+          title: '明天留存回来，再决定改不改开头',
+          detail:
+            '回填后只看两件事：2 秒跳出超过 40%，说明开头没留住人，去修前 5 秒；2 秒跳出正常但播放还是低，说明人群太窄，继续放宽入口。别在数据回来前把两种改法都试一遍。',
+          metric: '5 秒完播率'
+        },
+        {
+          title: '把这条和播放最高那条的封面并排放',
+          detail:
+            '不看数字也能看出差别的地方通常是封面和第一句。两张封面截在一起比：哪张一眼知道"发生了什么"，就用哪张的结构重排这一条的封面。',
+          metric: '播放量'
+        }
+      ],
+      counterExample: '留存回来之前反复改开头、删开场白、换第一帧——改完还是不知道是哪一处起的作用。',
+      verify: '明天留存回填后，看 2 秒跳出是否低于 40%。'
+    }
+  }
 
   if (retentionOk) {
     return {

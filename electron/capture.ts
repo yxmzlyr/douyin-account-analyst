@@ -17,9 +17,26 @@ const ROUTES = [
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+/**
+ * 等数据渲染完再截图。
+ * 固定 sleep 在作品多、设备慢时会拍到骨架屏，截出来的图不能当验收证据。
+ */
+async function waitForData(win: BrowserWindow, timeout = 12000): Promise<void> {
+  const started = Date.now()
+  while (Date.now() - started < timeout) {
+    const ready = await win.webContents
+      .executeJavaScript(`Boolean(document.querySelector('.verdict-main, .recent-empty, .fatal'))`)
+      .catch(() => false)
+    if (ready) return
+    await wait(250)
+  }
+}
+
 export async function captureAll(win: BrowserWindow, outDir: string): Promise<void> {
   fs.mkdirSync(outDir, { recursive: true })
-  await wait(1500)
+  await wait(600)
+  await waitForData(win)
+  await wait(400)
   for (let i = 0; i < ROUTES.length; i += 1) {
     const [name, route] = ROUTES[i]
     win.webContents.send('navigate', route)

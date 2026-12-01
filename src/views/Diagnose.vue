@@ -3,12 +3,15 @@ import { computed, ref } from 'vue'
 import { appState } from '../composables/useApp'
 import { analyzeFunnel, retentionPath } from '@shared/core/funnel'
 import { cardsForMetric } from '@shared/knowledge/cards'
+import { diagnoseTags, tagImpact } from '@shared/core/tags'
+import { reviewTitle } from '@shared/core/title'
 import { pct, num, relDays, duration } from '../utils/format'
 import Panel from '../components/Panel.vue'
 import Icon from '../components/Icon.vue'
 import FunnelBars from '../components/FunnelBars.vue'
 import Empty from '../components/Empty.vue'
 import VideoDrawer from '../components/VideoDrawer.vue'
+import ReadingOrder from '../components/ReadingOrder.vue'
 
 const selected = ref<string>('')
 const drawerId = ref<string | null>(null)
@@ -28,6 +31,16 @@ const report = computed(() =>
 const path = computed(() => (current.value ? retentionPath(current.value.metrics) : []))
 const cards = computed(() => (report.value ? cardsForMetric(report.value.primary.actions[0]?.metric ?? '2 秒跳出率', 3) : []))
 
+/** 标题钩子 + 标签重复，都是"能不能被搜到、被点开"的问题，和留存分开看 */
+const titleReview = computed(() => (current.value ? reviewTitle(current.value.title) : null))
+const tagDiag = computed(() => (current.value ? diagnoseTags(current.value) : null))
+const impact = computed(() => tagImpact(videos.value))
+/** 分档条形：以最高的一档为满格，只比相对高低 */
+const bucketMax = computed(() => Math.max(...impact.value.buckets.map((b) => b.medianPlay), 1))
+function barWidth(play: number): string {
+  return `${Math.max(2, Math.round((play / bucketMax.value) * 100))}%`
+}
+
 function pick(id: string): void {
   selected.value = id
 }
@@ -45,8 +58,18 @@ const verdictDesc = computed(() => {
 </script>
 
 <template>
-  <div class="diag-page">
-    <Panel class="picker" :padded="false">
+  <div class="diag-wrap">
+    <ReadingOrder
+      :steps="[
+        { label: '先读结论', hint: '左侧一句话说清这条卡在哪：开头、留存还是分发' },
+        { label: '再对闸门', hint: '看右侧四段哪一段掉人最多，差距和时长基准比' },
+        { label: '最后按顺序改', hint: '只改第一件，改完同步，看这条数据有没有动' }
+      ]"
+      note="结论在左"
+    />
+
+    <div class="diag-page">
+      <Panel class="picker" :padded="false">
       <div class="picker-head">
         <span class="t-sub">选择作品</span>
         <span class="t-tiny">{{ videos.length }} 条</span>
@@ -100,17 +123,7 @@ const verdictDesc = computed(() => {
       </Panel>
 
       <div class="grid-split">
-        <Panel title="四道闸门" desc="每一段与基准的差距" class="gates-panel">
-          <FunnelBars :stages="report.stages" show-note />
-          <p v-if="report.sample.level === 'insufficient'" class="t-tiny missing">
-            样本不足时，上面的比例只当"有没有异常"的线索，不能当结论——多走一个人就会变。
-          </p>
-          <p v-if="report.missing.length" class="t-tiny missing">
-            未采集到：{{ report.missing.join('、') }}。可到「数据源」用深度采集，在软件里打开作品数据页即可自动补齐。
-          </p>
-        </Panel>
-
-        <Panel title="诊断结论" :desc="verdictDesc" class="verdict-panel">
+        <Panel title="01 · 诊断结论" :desc="verdictDesc" class="verdict-panel">
           <div class="verdict" :data-level="report.overall">
             <Icon :name="report.overall === 'healthy' ? 'check' : 'alert'" :size="17" />
             {{ report.primary.headline }}
@@ -121,9 +134,76 @@ const verdictDesc = computed(() => {
           </div>
           <p class="verify-line"><Icon name="check" :size="14" /> 验收：{{ report.primary.verify }}</p>
         </Panel>
+        <Panel title="02 · 四道闸门" desc="每一段与基准的差距" class="gates-panel">
+          <FunnelBars :stages="report.stages" show-note />
+          <p v-if="report.sample.level === 'insufficient'" class="t-tiny missing">
+            样本不足时，上面的比例只当"有没有异常"的线索，不能当结论——多走一个人就会变。
+          </p>
+          <p v-if="report.missing.length" class="t-tiny missing">
+            未采集到：{{ report.missing.join('、') }}。可到「数据源」用深度采集，在软件里打开作品数据页即可自动补齐。
+          </p>
+        </Panel>
+
       </div>
 
-      <Panel title="按这个顺序改" desc="从最容易改、见效最快的一条开始">
+      <!-- 03 标题与标签：留存放一边，这里只看"能不能被搜到、被点开" -->
+      <Panel v-if="titleReview && tagDiag" title="03 · 标题与标签" desc="标题给不给点击理由，标签给不给搜索入口">
+        <div class="tt-grid">
+          <div class="tt-col">
+            <p class="kicker">这条的标题 · {{ titleReview.score }} 分</p>
+            <div v-if="titleReview.hooks.length" class="row wrap gap-2">
+              <span v-for="h in titleReview.hooks" :key="h.kind" class="tag tag-accent">{{ h.label }}</span>
+            </div>
+            <p v-else class="t-tiny">没有识别到明显钩子。</p>
+            <p class="t-sub tt-note">{{ titleReview.comment }}</p>
+          </div>
+
+          <div class="tt-col">
+            <p class="kicker">这条的标签 · {{ tagDiag.tags.length }} 个</p>
+
+            <p v-if="!tagDiag.tags.length" class="t-sub">
+              这条没有标签。至少留 2 个：一个说是什么（3D打印），一个说给谁用（仪器件 / 夹具）。
+            </p>
+
+            <template v-else>
+              <div v-if="tagDiag.groups.length" class="dup-list">
+                <div v-for="(g, i) in tagDiag.groups" :key="i" class="dup-row">
+                  <div class="row wrap gap-2">
+                    <span v-for="t in g.tags" :key="t" class="tag tag-warn">#{{ t }}</span>
+                  </div>
+                  <p class="t-tiny dup-why">{{ g.why }}</p>
+                  <p class="t-sub dup-advice">{{ g.advice }}</p>
+                </div>
+              </div>
+              <p v-else class="tt-ok"><Icon name="check" :size="13" /> 没有意思重复的标签。</p>
+
+              <p class="t-sub tt-note">{{ tagDiag.countNote }}</p>
+              <p class="t-sub tt-note">{{ tagDiag.vagueNote }}</p>
+            </template>
+          </div>
+        </div>
+
+        <div class="tt-impact">
+          <p class="kicker">标签数量与播放 · 账号 {{ impact.sample }} 条</p>
+          <div class="impact-rows">
+            <div v-for="b in impact.buckets" :key="b.label" class="impact-row">
+              <span class="impact-label">{{ b.label }}</span>
+              <span class="impact-bar">
+                <span class="impact-fill" :style="{ width: barWidth(b.medianPlay) }" />
+              </span>
+              <span class="num impact-num">{{ b.count ? num(b.medianPlay) : '—' }}</span>
+              <span class="t-tiny impact-count">{{ b.count }} 条</span>
+            </div>
+          </div>
+          <div class="impact-split">
+            <span>有重复标签 <b class="num">{{ impact.dup.count }}</b> 条 · 中位 <b class="num">{{ num(impact.dup.medianPlay) }}</b></span>
+            <span>无重复 <b class="num">{{ impact.clean.count }}</b> 条 · 中位 <b class="num">{{ num(impact.clean.medianPlay) }}</b></span>
+          </div>
+          <p class="t-tiny impact-verdict">{{ impact.verdict }}</p>
+        </div>
+      </Panel>
+
+      <Panel title="04 · 按这个顺序改" desc="从最容易改、见效最快的一条开始">
         <div class="acts">
           <div v-for="(a, i) in report.primary.actions" :key="a.title" class="act">
             <span class="act-idx num">{{ String(i + 1).padStart(2, '0') }}</span>
@@ -164,10 +244,17 @@ const verdictDesc = computed(() => {
     <Empty v-else icon="pulse" title="还没有可诊断的作品" desc="先连接账号并同步一次数据" />
 
     <VideoDrawer :video-id="drawerId" @close="drawerId = null" />
+    </div>
   </div>
 </template>
 
 <style scoped>
+.diag-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .diag-page {
   display: grid;
   grid-template-columns: 300px 1fr;
@@ -479,6 +566,130 @@ const verdictDesc = computed(() => {
   }
   .grid-2 {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- 03 标题与标签 ---------- */
+.tt-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.tt-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tt-note {
+  line-height: 1.75;
+}
+
+.tt-ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--good);
+}
+
+.dup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 一组重复标签：标签本身用 warn 色，不当成错误，只当"占位不干活" */
+.dup-row {
+  padding: 10px 12px;
+  border-left: 2px solid var(--warn);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--surface-2);
+}
+
+.dup-why {
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.dup-advice {
+  margin-top: 3px;
+  color: var(--ink-2);
+}
+
+.tt-impact {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.impact-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.impact-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 62px 46px;
+  align-items: center;
+  gap: 10px;
+}
+
+.impact-label {
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.impact-bar {
+  height: 8px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.impact-fill {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+}
+
+.impact-num {
+  font-size: 12.5px;
+  color: var(--ink);
+  text-align: right;
+}
+
+.impact-count {
+  text-align: right;
+}
+
+.impact-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.impact-split b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.impact-verdict {
+  margin-top: 8px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+@media (max-width: 1000px) {
+  .tt-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

@@ -5,8 +5,16 @@ import Panel from '../components/Panel.vue'
 import Ring from '../components/Ring.vue'
 import Empty from '../components/Empty.vue'
 import Icon from '../components/Icon.vue'
+import ReadingOrder from '../components/ReadingOrder.vue'
+import { num } from '../utils/format'
 
 const weight = computed(() => appState.bundle?.weight ?? null)
+const predict = computed(() => appState.bundle?.predict ?? null)
+const predictionHint = computed(() => {
+  if (!predict.value || predict.value.sample < 3) return '有效样本不足 3 条，暂时不预测。'
+  if (predict.value.sample < 8) return `目前只有 ${predict.value.sample} 条有效样本，区间先作参考，样本越多越稳。`
+  return `基于 ${predict.value.sample} 条播放量不低于 100 的作品，用账号自己的历史分布估算。`
+})
 
 const sorted = computed(() => [...(weight.value?.dimensions ?? [])].sort((a, b) => b.max - a.max))
 
@@ -41,8 +49,18 @@ const gradeHint = computed(() => {
 
 <template>
   <div v-if="weight" class="weight-page">
+    <ReadingOrder
+      :steps="[
+        { label: '先看总分与等级', hint: '60 分以下先补短板，别急着放大内容量' },
+        { label: '再找最短的一块', hint: '六维里得分率最低的那项，先补到 70%' },
+        { label: '最后定下一条目标', hint: '用 P25–P75 当合理区间，超出上限才算跑赢' }
+      ]"
+      note="先补最短的板"
+    />
+
     <div class="grid-top">
       <Panel :padded="true" class="score-card">
+        <p class="kicker">01 · 总分</p>
         <div class="score-body">
           <Ring :value="weight.total" :size="146" label="综合权重分" />
           <div class="col gap-2 grow">
@@ -86,7 +104,7 @@ const gradeHint = computed(() => {
       </Panel>
     </div>
 
-    <Panel title="短板与对策" desc="按扣分多少排序，先改第一条">
+    <Panel title="02 · 短板与对策" desc="按扣分多少排序，先改第一条">
       <div class="dims">
         <div v-for="d in sorted" :key="d.key" class="dim">
           <div class="dim-head">
@@ -101,7 +119,19 @@ const gradeHint = computed(() => {
       </div>
     </Panel>
 
-    <Panel title="30 天提升路径" desc="每一周只做一件事，做完再看数据">
+    <Panel title="03 · 下条作品的播放预期" desc="不是保证值，是用你自己的历史作品画出的合理范围">
+      <div v-if="predict && predict.sample >= 3" class="prediction">
+        <div class="prediction-range">
+          <div class="prediction-point"><span class="t-tiny">偏低</span><b class="num">{{ num(predict.p25) }}</b></div>
+          <div class="prediction-point main"><span class="t-tiny">常态</span><b class="num">{{ num(predict.p50) }}</b></div>
+          <div class="prediction-point"><span class="t-tiny">偏高</span><b class="num">{{ num(predict.p75) }}</b></div>
+        </div>
+        <div class="prediction-line"><span></span><span></span><span></span></div>
+      </div>
+      <p class="t-tiny prediction-hint">{{ predictionHint }}</p>
+    </Panel>
+
+    <Panel title="04 · 30 天提升路径" desc="每一周只做一件事，做完再看数据">
       <ol class="roadmap">
         <li v-for="(r, i) in weight.roadmap" :key="i">
           <span class="num step">{{ String(i + 1).padStart(2, '0') }}</span>
@@ -121,6 +151,14 @@ const gradeHint = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  margin-bottom: 10px;
 }
 
 .grid-top {
@@ -256,6 +294,54 @@ const gradeHint = computed(() => {
 .advice :deep(svg) {
   color: var(--accent);
   margin-top: 3px;
+}
+
+.prediction {
+  padding: 8px 4px 0;
+}
+
+.prediction-range {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  text-align: center;
+}
+
+.prediction-point {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.prediction-point b {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.prediction-point.main b {
+  color: var(--signal);
+}
+
+.prediction-line {
+  height: 4px;
+  display: grid;
+  grid-template-columns: 1fr 1.8fr 1fr;
+  gap: 4px;
+  margin: 8px 12% 0;
+}
+
+.prediction-line span {
+  background: var(--line-strong);
+}
+
+.prediction-line span:nth-child(2) {
+  background: var(--signal);
+}
+
+.prediction-hint {
+  margin-top: 12px;
+  line-height: 1.7;
 }
 
 .roadmap {

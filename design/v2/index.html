@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>账号分析 · 四套新界面方向</title>
+<style>
+  :root{
+    --bg:#f4f2ed; --paper:#ffffff; --paper2:#fbfaf7;
+    --ink:#1c1b19; --ink2:#44413b; --sub:#6b6862; --muted:#9c9890;
+    --line:#e2ddd2; --line2:#d3cdbe;
+    --red:#b5342a; --red-soft:#fbefed;
+    --good:#1f7a5c; --warn:#96631a;
+    --serif:Georgia,"Songti SC","SimSun","Noto Serif SC",serif;
+    --sans:"Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+    --mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink); font-family:var(--sans);
+    font-size:14px; line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1400px; margin:0 auto; padding:0 32px 96px}
+
+  /* ---------- 报头 ---------- */
+  header{padding:44px 0 0}
+  .kicker{font-family:var(--mono); font-size:10.5px; letter-spacing:.18em; color:var(--muted); text-transform:uppercase}
+  h1{font-family:var(--serif); font-size:40px; line-height:1.2; margin:14px 0 12px; font-weight:700; letter-spacing:-.01em}
+  .lead{font-size:15px; color:var(--ink2); max-width:720px; margin:0 0 6px; text-align:left; letter-spacing:0}
+  .lead em{font-style:normal; border-bottom:1px solid var(--line2); padding-bottom:1px}
+  .meta{display:flex; gap:26px; flex-wrap:wrap; margin-top:22px; padding:14px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); font-size:12.5px; color:var(--sub)}
+  .meta b{font-weight:600; color:var(--ink)}
+  .meta .num{font-family:var(--mono); font-variant-numeric:tabular-nums}
+
+  /* ---------- 选项卡 ---------- */
+  .tabs{display:flex; gap:0; margin:26px 0 0; border-bottom:1px solid var(--line2); flex-wrap:wrap}
+  .tab{
+    appearance:none; background:none; border:0; border-bottom:2px solid transparent;
+    padding:12px 18px 11px; margin-bottom:-1px; cursor:pointer; text-align:left;
+    font-family:var(--sans); color:var(--sub); font-size:13.5px;
+  }
+  .tab:hover{color:var(--ink)}
+  .tab .idx{font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; margin-right:8px; color:var(--muted)}
+  .tab .nm{font-family:var(--serif); font-size:17px; font-weight:700; color:inherit}
+  .tab .en{display:block; font-family:var(--mono); font-size:10px; letter-spacing:.14em; color:var(--muted); margin-top:3px}
+  .tab[aria-selected="true"]{border-bottom-color:var(--red); color:var(--ink)}
+  .tab[aria-selected="true"] .idx{color:var(--red)}
+  .tab .rank{font-family:var(--mono); font-size:9.5px; letter-spacing:.06em; color:var(--muted); margin-left:6px}
+
+  /* ---------- 舞台 ---------- */
+  .stage{display:grid; grid-template-columns:minmax(0,1fr) 288px; gap:24px; margin-top:24px; align-items:start}
+  .frame{
+    position:relative; background:#fff; border:1px solid var(--line2);
+    border-radius:10px; overflow:hidden; box-shadow:0 1px 0 rgba(28,27,25,.04);
+  }
+  .frame .bar{
+    height:30px; display:flex; align-items:center; gap:8px; padding:0 12px;
+    border-bottom:1px solid var(--line); background:var(--paper2);
+    font-family:var(--mono); font-size:10px; letter-spacing:.12em; color:var(--muted);
+  }
+  .frame .bar i{width:7px;height:7px;border-radius:50%;background:#dcd7ca;display:inline-block}
+  .frame .bar .sp{flex:1}
+  .shot{position:relative; overflow:hidden; background:#e6e6e3}
+  .shot iframe{
+    width:1240px; height:880px; border:0; position:absolute; top:0; left:0;
+    transform-origin:top left; display:none;
+  }
+  .shot iframe.on{display:block}
+  .hint{margin:8px 2px 0; font-size:12px; color:var(--muted)}
+
+  /* ---------- 规格卡 ---------- */
+  .spec{position:sticky; top:24px; background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:20px}
+  .spec h3{font-family:var(--serif); font-size:19px; margin:0 0 2px; font-weight:700}
+  .spec .en{font-family:var(--mono); font-size:10px; letter-spacing:.14em; color:var(--muted); margin-bottom:14px}
+  .spec .claim{font-size:13.5px; color:var(--ink2); line-height:1.7; margin:0 0 16px; padding-left:10px; border-left:2px solid var(--line2)}
+  .row{display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--line); font-size:12.5px}
+  .row .k{color:var(--muted); flex:none}
+  .row .v{color:var(--ink2); text-align:right}
+  .chips{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end}
+  .chip{width:18px;height:18px;border-radius:4px;border:1px solid rgba(0,0,0,.12)}
+  .cost{font-family:var(--mono); font-size:11px; padding:2px 7px; border-radius:4px; border:1px solid var(--line2); color:var(--ink2)}
+  .cost.lg{background:var(--red-soft); border-color:#eccfcb; color:#8d2a22}
+  .cost.md{background:#fbf2e4; border-color:#ecdcbe; color:#7d5316}
+  .cost.sm{background:#eaf4ef; border-color:#cfe4d9; color:#1c6a51}
+  .verdict{margin-top:14px; padding-top:12px; border-top:1px solid var(--line)}
+  .verdict .tag{font-family:var(--mono); font-size:10px; letter-spacing:.14em; color:var(--muted)}
+  .verdict ul{margin:8px 0 0; padding-left:0; list-style:none; font-size:12.5px; color:var(--ink2)}
+  .verdict li{padding:4px 0 4px 14px; position:relative}
+  .verdict li::before{content:"—"; position:absolute; left:0; color:var(--muted)}
+  .verdict li.risk::before{content:"!"; color:var(--red); font-family:var(--mono); font-weight:700}
+
+  /* ---------- 通用区块 ---------- */
+  section.block{margin-top:56px}
+  h2{font-family:var(--serif); font-size:26px; margin:0 0 6px; font-weight:700}
+  .sub2{color:var(--sub); font-size:13px; margin:0 0 20px}
+  table{width:100%; border-collapse:collapse; background:var(--paper); border:1px solid var(--line); font-size:13px}
+  th,td{padding:11px 14px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top}
+  th{font-size:11px; letter-spacing:.1em; color:var(--muted); font-weight:400; font-family:var(--mono); background:var(--paper2); white-space:nowrap}
+  tbody tr:last-child td{border-bottom:0}
+  td.mono{font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:12px; white-space:nowrap}
+  .yes{color:var(--good)} .part{color:var(--warn)} .no{color:var(--red)}
+  .rankno{font-family:var(--serif); font-size:20px; font-weight:700}
+
+  .cols{display:grid; grid-template-columns:repeat(3,1fr); gap:16px}
+  .card{background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:18px}
+  .card .n{font-family:var(--mono); font-size:10.5px; letter-spacing:.16em; color:var(--muted)}
+  .card h4{font-family:var(--serif); font-size:16px; margin:8px 0 8px; font-weight:700; line-height:1.4}
+  .card p{margin:0; font-size:12.5px; color:var(--ink2); line-height:1.7}
+  .card.warnc{border-left:2px solid var(--warn); border-radius:0 10px 10px 0}
+  .card.redc{border-left:2px solid var(--red); border-radius:0 10px 10px 0}
+
+  footer{margin-top:64px; padding-top:18px; border-top:1px solid var(--line2); display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; font-size:12px; color:var(--muted)}
+  footer .f{font-family:var(--mono); font-size:10.5px; letter-spacing:.12em}
+
+  @media (max-width:1100px){
+    .stage{grid-template-columns:1fr}
+    .spec{position:static}
+    .cols{grid-template-columns:1fr}
+    h1{font-size:32px}
+    .wrap{padding:0 20px 64px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="kicker">Account Analyst · Design Direction Review · v0.7.1 → 候选</div>
+    <h1>四套新方向，同一屏同一批数据</h1>
+    <p class="lead">在现役「编辑台 / 工作表」之外另起四条路：夜间诊室是仪表、纸质通讯是版面、窄栏备忘录是一条动线、密集看板是一张摊开的表。四套都用<em>同一个账号、同一组数字、同样 1240×880</em> 画成，切换即可横向比对——不是四张风格海报，四个可落地的排版承诺。</p>
+    <div class="meta">
+      <span>账号 <b>3D打印小艺</b> · 46 条作品</span>
+      <span>主判断 <b>16 条作品播放明显偏低</b></span>
+      <span>关键证据 <b class="num">20</b> / <b class="num">2%</b> / <b class="num">901</b></span>
+      <span>画布 <b class="num">1240 × 880</b></span>
+      <span>评审 <b>4 套 · 21 项</b></span>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-i="0">
+      <span class="idx">01</span><span class="nm">夜间诊室</span><span class="rank">评审第 3</span><span class="en">NIGHT CLINIC / DARK</span>
+    </button>
+    <button class="tab" role="tab" aria-selected="false" data-i="1">
+      <span class="idx">02</span><span class="nm">纸质通讯</span><span class="rank">评审第 1</span><span class="en">DISPATCH / EDITORIAL</span>
+    </button>
+    <button class="tab" role="tab" aria-selected="false" data-i="2">
+      <span class="idx">03</span><span class="nm">窄栏备忘录</span><span class="rank">评审第 2</span><span class="en">MEMO / SINGLE COLUMN</span>
+    </button>
+    <button class="tab" role="tab" aria-selected="false" data-i="3">
+      <span class="idx">04</span><span class="nm">密集看板</span><span class="rank">评审第 4</span><span class="en">DENSE BOARD / GRID</span>
+    </button>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="frame">
+        <div class="bar"><i></i><i></i><i></i><span class="sp"></span><span id="fname">dir-01-night-clinic.html</span></div>
+        <div class="shot" id="shot">
+          <iframe src="dir-01-night-clinic.html" title="夜间诊室" class="on" scrolling="no"></iframe>
+          <iframe src="dir-02-dispatch.html" title="纸质通讯" scrolling="no"></iframe>
+          <iframe src="dir-03-memo.html" title="窄栏备忘录" scrolling="no"></iframe>
+          <iframe src="dir-04-board.html" title="密集看板" scrolling="no"></iframe>
+        </div>
+      </div>
+      <p class="hint">实际渲染（按容器等比缩放，原尺寸 1240×880）。点击上面选项卡切换，四套内容完全一致，只有排版逻辑不同。</p>
+    </div>
+
+    <aside class="spec" id="spec">
+      <h3 id="s-name">夜间诊室</h3>
+      <div class="en" id="s-en">NIGHT CLINIC</div>
+      <p class="claim" id="s-claim"></p>
+      <div class="row"><span class="k">结构逻辑</span><span class="v" id="s-logic"></span></div>
+      <div class="row"><span class="k">主色</span><span class="v chips" id="s-chips"></span></div>
+      <div class="row"><span class="k">字体</span><span class="v" id="s-font"></span></div>
+      <div class="row"><span class="k">记忆点</span><span class="v" id="s-mark"></span></div>
+      <div class="row"><span class="k">落地成本</span><span class="v"><span class="cost" id="s-cost"></span></span></div>
+      <div class="verdict">
+        <div class="tag">体验评审 · 结论</div>
+        <div id="s-verdict" style="font-size:12.5px;color:var(--ink2);margin-top:6px"></div>
+        <ul id="s-list"></ul>
+      </div>
+    </aside>
+  </div>
+
+  <section class="block">
+    <h2>三问矩阵：3 秒内答不答得出来</h2>
+    <p class="sub2">同一个用户、同一屏、只问三件事。这是四套真正的差异所在——不是配色，是从判断走到动作之间有几条岔路。</p>
+    <table>
+      <thead><tr><th>方向</th><th>① 我现在什么情况</th><th>② 这事多严重</th><th>③ 下一步动哪里</th><th>岔路数</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>01 夜间诊室</b></td>
+          <td class="yes">✓ 40px 等宽判断句，左上第一落点</td>
+          <td class="yes">✓ 双刻度尺 + 琥珀偏离，阈值可见</td>
+          <td class="part">△ 信号最强（唯一红左边线），但在 85% 高度</td>
+          <td class="mono">2</td>
+        </tr>
+        <tr>
+          <td><b>02 纸质通讯</b></td>
+          <td class="yes">✓ 40px 衬线头条 + 导语，报纸顺序</td>
+          <td class="part">△ 2% 用 106px 红字撑住比例，但没有「档」</td>
+          <td class="part">△ 改法在 73–82%，与结论同为社论段落</td>
+          <td class="mono">1</td>
+        </tr>
+        <tr>
+          <td><b>03 窄栏备忘录</b></td>
+          <td class="yes">✓ 34px 结论置顶，零干扰</td>
+          <td class="no">✗ 无图表无分级，只有一句「明显偏低」</td>
+          <td class="yes">✓ 单列无岔路，读完就走</td>
+          <td class="mono">0</td>
+        </tr>
+        <tr>
+          <td><b>04 密集看板</b></td>
+          <td class="yes">✓ 判断带常驻窗口上沿</td>
+          <td class="yes">✓ 唯一同时给阈值徽标 + 同刻度对比</td>
+          <td class="part">△ 第三行左中，12.5px，与另外 7 格等权</td>
+          <td class="mono">7</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="block">
+    <h2>推荐排序与落地方式</h2>
+    <p class="sub2">评审的结论不是「换哪套」，而是「先修口径，再取局部」——四套没有一套解决「多严重」，但每套都有一块现役缺的东西。</p>
+    <table>
+      <thead><tr><th>排名</th><th>方向</th><th>成本</th><th>理由</th></tr></thead>
+      <tbody>
+        <tr><td class="rankno">1</td><td><b>02 纸质通讯</b></td><td><span class="cost md">中</span></td><td>与现役同一基因的直系升级：报纸是纸的极端形态，不是推翻。a11y 实测全达标（最低 5.29:1），三问无一项 ✗。短板只在重量分配，局部修补即可。</td></tr>
+        <tr><td class="rankno">2</td><td><b>03 窄栏备忘录</b></td><td><span class="cost sm">小</span></td><td>唯一真正解决「并列重心」的动线，标题不截断、成本最低。但桌面端隐藏一级导航是倒退，且严重度无从判断。</td></tr>
+        <tr><td class="rankno">3</td><td><b>01 夜间诊室</b></td><td><span class="cost lg">大</span></td><td>对比度最硬（正文 13:1），深色对夜间复盘是真加分。但英文眉头 + 等宽中文 + 双面板重心，对非专业用户门槛过高。</td></tr>
+        <tr><td class="rankno">4</td><td><b>04 密集看板</b></td><td><span class="cost lg">大</span></td><td>严重度信号最完整，但标签层 3.56:1 不达标，8 格等权；@150% 缩放时第三行（含「改法」）整行消失。最值钱的部分应当借出，不是整页采纳。</td></tr>
+      </tbody>
+    </table>
+
+    <div class="cols" style="margin-top:16px">
+      <div class="card">
+        <div class="n">组合建议 01 · 最高优先</div>
+        <h4>把「同刻度对比 + 阈值徽标」借进现役对比块</h4>
+        <p>现役 <code>Dashboard.vue</code> 的对比块是三个并排数字，没有空间关系。把 20 与 901 画在同一把 0–901 尺上（宽度 2.2%），「多严重」就从形容词变成可看见的距离。一条改动，收益最大。</p>
+      </div>
+      <div class="card">
+        <div class="n">组合建议 02</div>
+        <h4>概览正文改单列，但保留 92px 竖导航</h4>
+        <p>把「左判断 + 右凭据」并排改成上下单列（判断 → 凭据 → 结论 → 动作），宽度沿用现役 1260 内缩到 760。拿到零岔路，不引入「隐藏一级导航」这个倒退，<code>App.vue</code> 一行不用改。</p>
+      </div>
+      <div class="card">
+        <div class="n">组合建议 03 · 成本最低</div>
+        <h4>把页边注改造成「证据批注」</h4>
+        <p>「这 5 条都不到 80，是账号中位数的 8.7%」是全稿唯一一句横向归纳，却被埋在装饰栏里。把它提到清单上方，并升级 <code>ReadingOrder.vue</code> 第 2 步的判断标准。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>上线前必须先修的三件事</h2>
+    <p class="sub2">与选哪套无关，四套共同踩到。第一条已在本次稿子里修掉，后两条属于落地时的工程约束。</p>
+    <div class="cols">
+      <div class="card redc">
+        <div class="n">01 · 已修</div>
+        <h4>数据口径自相矛盾</h4>
+        <p>原稿写「2 秒跳出 25%（健康 ≤40%）、5 秒完播 50%（健康 ≥45%）」，但按 <code>retentionOk</code> 这两项是<b>达标</b>，产品会输出「不是内容差，是这条太挑人了」，与「两项都没到健康线」正好相反。四套已统一改为 58% / 33%（真正未达标），并同步阈值标记与语义色。</p>
+      </div>
+      <div class="card warnc">
+        <div class="n">02 · 工程约束</div>
+        <h4>固定 880 不滚动会吃掉「改法」</h4>
+        <p>1080p @125% 缩放可用高 864（少 16px），@150% 只剩 720（少 160px），1366×768 约 690。被裁掉的恰好是最底部那一带：入口条、改法、密集看板整行第三行。落地版必须是 <code>min-height</code> + 纵向滚动。</p>
+      </div>
+      <div class="card warnc">
+        <div class="n">03 · 规范冲突</div>
+        <h4>微字号集体破底线</h4>
+        <p>规范写「最小 10.5px」，实测四套最低 9–10px，密集看板有 16 处低于 10.5。要么把这条改成「建议」，要么全部抬到 10.5——但抬上去密集看板就不再密集，这会直接影响它的排名。</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>四套方向由视觉组分别绘制（01/04 · 02/03 两条线并行），体验组独立评审；口径修正后重新截图核对。</span>
+    <span class="f">DESIGN /V2 · 2026-12-01 · 1240×880</span>
+  </footer>
+</div>
+
+<script>
+const DATA = [
+  {
+    name:"夜间诊室", en:"NIGHT CLINIC / DIR-01", file:"dir-01-night-clinic.html",
+    claim:"深夜复盘的界面不该是一张被灯照亮的纸，而是一台已经开着的仪表。没有卡片、没有描边、没有衬线，层级只靠 1px 极暗分隔线和极弱底光。",
+    logic:"判断句 + 读数清单｜右侧竖排生命体征",
+    chips:["#0e1013","#14171b","#e8ecf0","#4fd1a5","#e0a458"],
+    font:"等宽主导（Cascadia）+ 无衬线说明",
+    mark:"两条带阈值的刻度尺",
+    cost:"大", costCls:"lg",
+    verdict:"适合晚上复盘、只想扫读数不想读文章的老用户；不适合第一次打开的新用户。",
+    list:[
+      ["强","对比度最硬：正文 13:1、最低 4.9:1，四套唯一算过比值"],
+      ["强","全屏唯一红色给了「必须动手」，动作信号最强"],
+      ["risk","英文眉头（DIAGNOSIS / LOWEST）对创作者是纯噪音"],
+      ["risk","动作落在 85% 高度，前面隔着清单和整段结论"]
+    ]
+  },
+  {
+    name:"纸质通讯", en:"DISPATCH / DIR-02", file:"dir-02-dispatch.html",
+    claim:"把这个工具当成每周一期、可以转发给合伙人看的内部简报。数据不是仪表盘，是要被阅读的版面：报头、期号、导语、跨栏大数字、页边注。",
+    logic:"报头 → 头条 → 清单 → 社论｜8 列不对称",
+    chips:["#f4efe4","#17150f","#9b2b1f","#cdc5b3"],
+    font:"衬线主导（Georgia/Songti）",
+    mark:"106px 的 901 与 2%",
+    cost:"中", costCls:"md",
+    verdict:"现役「编辑台」的直系升级——同样的纸、同样的衬线、同样的稀疏红；适合一次读完一期、不想被仪表打扰。",
+    list:[
+      ["强","顺序来自用户熟悉的报纸，不索取任何数据素养"],
+      ["强","a11y 全项达标（最低 5.29:1），不需为合规返工"],
+      ["risk","「改法」与「结论」同为社论段落，等权"],
+      ["risk","2% 撑住了比例但没有「档」，严重度仍靠读者估"]
+    ]
+  },
+  {
+    name:"窄栏备忘录", en:"MEMO / DIR-03", file:"dir-03-memo.html",
+    claim:"一屏只有一条阅读动线：像一封写给自己的备忘录。没有卡片、没有边框、没有图表，证据默认折叠在结论下面，读完最后一句就该起身去剪片。",
+    logic:"660px 单列｜判断 → 证据 → 改法 → 入口",
+    chips:["#fdfdfc","#1a1a1a","#22375c","#ededec"],
+    font:"无衬线正文 + 等宽证据",
+    mark:"零边框、零图表",
+    cost:"小", costCls:"sm",
+    verdict:"作为「内容区排版方案」最好用；作为「整套界面」不成立——桌面端藏起一级导航是倒退。",
+    list:[
+      ["强","四套里唯一零岔路的动线，标题全部完整可读"],
+      ["强","落地成本最小，几乎只是重排正文"],
+      ["risk","没有图表与分级，「多严重」完全无从判断"],
+      ["risk","660px 列在 1920 屏上浪费一半宽度"]
+    ]
+  },
+  {
+    name:"密集看板", en:"DENSE BOARD / DIR-04", file:"dir-04-board.html",
+    claim:"给一次要看很多条数据的人用。不是把同一页放大，而是把同一页压紧：判断带像机场航显顶在窗口上沿，下面是按内容合并的小倍数网格。",
+    logic:"判断带 + 3×4 小倍数网格",
+    chips:["#fbfbfa","#1b1d21","#1f7a5c","#96631a","#a32b22"],
+    font:"无衬线 + tabular-nums",
+    mark:"同刻度条形 + 阈值徽标",
+    cost:"大", costCls:"lg",
+    verdict:"适合已跑通「前 5 秒」、开始看发布时段与播放关系的进阶用户，以及周会投影、导出截图。",
+    list:[
+      ["强","严重度信号最完整：唯一同时给阈值徽标与同刻度对比"],
+      ["强","信息密度最高，一屏能交代判断、分布、趋势、异常"],
+      ["risk","标签层 3.56:1 / 2.44:1 不达标，而它是唯一的层级手段"],
+      ["risk","8 个等权格子；@150% 缩放第三行整行消失"]
+    ]
+  }
+]
+
+const shot = document.getElementById('shot')
+const frames = [...shot.querySelectorAll('iframe')]
+const tabs = [...document.querySelectorAll('.tab')]
+
+function fit(){
+  const s = shot.clientWidth / 1240
+  frames.forEach(f => f.style.transform = `scale(${s})`)
+  shot.style.height = (880 * s) + 'px'
+}
+
+function show(i){
+  frames.forEach((f,k) => f.classList.toggle('on', k === i))
+  tabs.forEach((t,k) => t.setAttribute('aria-selected', k === i ? 'true' : 'false'))
+  const d = DATA[i]
+  document.getElementById('fname').textContent = d.file
+  document.getElementById('s-name').textContent = d.name
+  document.getElementById('s-en').textContent = d.en
+  document.getElementById('s-claim').textContent = d.claim
+  document.getElementById('s-logic').textContent = d.logic
+  document.getElementById('s-font').textContent = d.font
+  document.getElementById('s-mark').textContent = d.mark
+  document.getElementById('s-chips').innerHTML = d.chips.map(c =>
+    `<span class="chip" style="background:${c}" title="${c}"></span>`).join('')
+  const cost = document.getElementById('s-cost')
+  cost.textContent = '成本 ' + d.cost
+  cost.className = 'cost ' + d.costCls
+  document.getElementById('s-verdict').textContent = d.verdict
+  document.getElementById('s-list').innerHTML = d.list.map(([kind, text]) =>
+    `<li class="${kind === 'risk' ? 'risk' : ''}">${text}</li>`).join('')
+  fit()
+}
+
+tabs.forEach(t => t.addEventListener('click', () => show(+t.dataset.i)))
+window.addEventListener('resize', fit)
+show(0)
+</script>
+</body>
+</html>

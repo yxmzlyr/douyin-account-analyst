@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向一 · 夜间诊室 · 账号分析 v2</title>
+<!--
+==================================================================
+方向一 / 夜间诊室 (Night Clinic)
+—— 把「看数据」做成「看仪表读数」
+
+设计主张
+  深夜复盘的场景里，界面不该是一张被灯照亮的纸，而是一台已经开着的仪表。
+  不做深色版的编辑台：没有卡片、没有描边、没有衬线；层级只靠 1px 极暗分隔线
+  和极弱的底光区分。整屏只有两种彩色信号在发光，其余全部退到灰阶里，
+  让「异常读数」自己跳出来。
+
+主色 token（全部在 :root）
+  --bg      #0e1013   窗口底（不是纯黑，压色温）
+  --panel   #14171b   主面板
+  --line    #23282e   唯一的分隔手段，1px
+  --ink     #e8ecf0   正文                对比 #14171b = 13.0:1
+  --ink-2   #b6bec6   次级正文            对比 = 8.6:1
+  --sub     #8b949e   说明文字            对比 = 5.8:1
+  --muted   #7d8792   序号 / 刻度         对比 = 4.9:1（已守住 4.5 下限）
+  --ok      #4fd1a5   健康 / 达标
+  --warn    #e0a458   偏离
+  --act     #e0564a   必须动手（全屏仅 action 一处）
+
+字体（成品实际采用，与实现一致）
+  等宽栈 --mono = "Cascadia Mono", Consolas, ui-monospace, "Microsoft YaHei UI",
+  "PingFang SC", monospace。Cascadia Mono 没有中文字形，所以：
+    · 数字、拉丁字母、符号 → 走 Cascadia Mono；
+    · 汉字 → 沿栈回退到 "Microsoft YaHei UI"（中文无衬线）。
+  也就是说判断句 = 数字等宽 + 汉字中文无衬线，字重 600、字距 -.01em，
+  **不是衬线**，全屏也没有任何一个元素使用衬线字族。
+  之所以在栈尾显式写上中文无衬线字体，就是为了避免汉字掉到浏览器
+  默认的衬线兜底（Times/SimSun）上——那是这套方案最容易失守的一处。
+  说明文字单独用 --sans（同为中文无衬线，只是不带等宽数字）。
+
+与现有「编辑台 / 工作表」的三处本质差别
+  1. 排版逻辑：编辑台是「一页一个视觉中心 + 大量留白」；这里是「满屏刻度 + 紧凑读数」，
+     左右 2/3 与 1/3 是仪表板的两块玻璃，不是纸上的段落。
+  2. 字体性格：编辑台靠衬线表达语气；这里完全放弃衬线，语气来自等宽数字与对齐。
+  3. 色彩职责：编辑台的红色是「批注笔」；这里颜色是「信号灯」，跟着数据状态走，
+     且只允许青绿 / 琥珀两种常态信号。
+
+屏幕：1240 × 880 固定，不滚动。
+==================================================================
+-->
+<style>
+  :root{
+    --bg:#0e1013;
+    --bg-2:#12151a;
+    --panel:#14171b;
+    --panel-2:#171b20;
+    --line:#23282e;
+    --line-soft:#1c2126;
+    --ink:#e8ecf0;
+    --ink-2:#b6bec6;
+    --sub:#8b949e;
+    --muted:#7d8792;
+    --ok:#4fd1a5;
+    --ok-zone:rgba(79,209,165,.32);
+    --warn:#e0a458;
+    --act:#e0564a;
+    --mono:"Cascadia Mono",Consolas,ui-monospace,"Microsoft YaHei UI","PingFang SC",monospace;
+    --sans:"Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:#e6e6e3;
+    display:flex;align-items:center;justify-content:center;
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+  }
+  #screen{
+    width:1240px;height:880px;overflow:hidden;position:relative;
+    background:
+      radial-gradient(760px 260px at 12% -4%, rgba(255,255,255,.030), transparent 70%),
+      radial-gradient(620px 320px at 100% 0%, rgba(255,255,255,.018), transparent 72%),
+      var(--bg);
+    color:var(--ink);
+    display:flex;flex-direction:column;
+    padding:0 28px;
+  }
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .num{font-family:var(--mono);font-variant-numeric:tabular-nums;font-feature-settings:"zero" 1}
+
+  /* ---------- 状态带 ---------- */
+  [data-block="topbar"]{
+    height:58px;flex:0 0 58px;
+    display:flex;align-items:center;justify-content:space-between;
+    border-bottom:1px solid var(--line);
+    margin-top:16px;
+  }
+  .tb-left{display:flex;align-items:center;gap:14px}
+  .dot{
+    width:6px;height:6px;background:var(--ok);flex:0 0 6px;
+    box-shadow:0 0 0 3px rgba(79,209,165,.14);
+  }
+  .tb-name{font-size:15px;font-weight:600;letter-spacing:.01em;color:var(--ink)}
+  .tb-sep{width:1px;height:12px;background:var(--line)}
+  .tb-meta{font-size:12.5px;color:var(--sub)}
+  .tb-meta b{font-family:var(--mono);font-weight:600;color:var(--ink-2);font-size:12.5px;padding:0 1px}
+  .tb-right{display:flex;align-items:baseline;gap:12px}
+  .tb-label{
+    font-family:var(--mono);font-size:10px;letter-spacing:.22em;
+    color:var(--muted);text-transform:uppercase;
+  }
+  .tb-verdict{
+    font-family:var(--mono);font-size:19px;font-weight:700;
+    color:var(--warn);letter-spacing:.06em;
+    display:flex;align-items:center;gap:8px;
+  }
+  .tb-verdict i{width:0;height:0;border-left:7px solid var(--warn);border-top:4px solid transparent;border-bottom:4px solid transparent;display:block}
+
+  /* ---------- 导航：横向终端页签 ---------- */
+  [data-block="nav"]{
+    height:38px;flex:0 0 38px;
+    display:flex;align-items:center;gap:26px;
+    border-bottom:1px solid var(--line-soft);
+  }
+  .nav-i{
+    font-size:12.5px;color:var(--sub);position:relative;
+    height:38px;display:flex;align-items:center;
+  }
+  .nav-i.on{color:var(--ink);font-weight:600}
+  .nav-i.on::after{
+    content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--ink);
+  }
+  .nav-tail{
+    margin-left:auto;font-family:var(--mono);font-size:10px;
+    letter-spacing:.14em;color:var(--muted);
+  }
+
+  /* ---------- 主体 ---------- */
+  main{
+    flex:1 1 auto;min-height:0;
+    display:flex;
+  }
+  [data-block="judgement"]{
+    flex:1 1 auto;min-width:0;
+    display:flex;flex-direction:column;
+    padding:26px 34px 24px 0;
+    border-right:1px solid var(--line);
+  }
+  .d-kick{
+    display:flex;align-items:center;justify-content:space-between;
+    font-family:var(--mono);font-size:10px;letter-spacing:.2em;
+    color:var(--muted);text-transform:uppercase;
+  }
+  .d-kick .zh{font-family:var(--sans);font-size:10px;letter-spacing:.06em;color:var(--muted)}
+
+  .judge{
+    margin-top:20px;
+    font-family:var(--mono);
+    font-size:40px;line-height:1.16;font-weight:600;
+    color:#f2f5f7;letter-spacing:-.01em;
+    display:flex;align-items:baseline;gap:14px;
+  }
+  .judge .arrow{color:var(--warn);font-weight:400;font-size:34px;transform:translateY(-2px)}
+
+  .d-sub{
+    margin-top:14px;font-size:13.5px;line-height:1.5;color:var(--sub);
+    display:flex;align-items:baseline;gap:0;
+  }
+  .d-sub .warn{color:var(--warn);font-family:var(--mono);font-weight:600;padding:0 2px}
+
+  .evid{
+    margin-top:22px;
+    display:flex;align-items:flex-end;gap:0;
+    border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+    padding:12px 0 13px;
+  }
+  .ev{padding:0 22px;display:flex;flex-direction:column;gap:5px}
+  .ev:first-child{padding-left:0}
+  .ev + .ev{border-left:1px solid var(--line-soft)}
+  .ev i{
+    font-style:normal;font-size:10px;letter-spacing:.08em;color:var(--muted);
+  }
+  .ev b{
+    font-family:var(--mono);font-variant-numeric:tabular-nums;
+    font-size:22px;font-weight:600;color:var(--ink);line-height:1;
+  }
+  .ev b.warn{color:var(--warn)}
+
+  /* ---------- 读数行 ---------- */
+  .list{
+    margin-top:24px;
+    flex:1 1 auto;min-height:0;
+    display:flex;flex-direction:column;
+  }
+  .list-head{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    flex:0 0 auto;
+    font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+    color:var(--muted);text-transform:uppercase;white-space:nowrap;
+    padding-bottom:9px;
+  }
+  .list-head .r{text-align:right}
+  .row{
+    display:grid;grid-template-columns:26px 1fr 64px;
+    align-items:center;
+    flex:1 1 0;min-height:34px;max-height:48px;
+    border-top:1px solid var(--line-soft);
+  }
+  .row .idx{
+    font-family:var(--mono);font-variant-numeric:tabular-nums;
+    font-size:11px;color:var(--muted);
+  }
+  .row .ttl{
+    font-size:13.5px;color:var(--ink-2);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    padding-right:14px;
+  }
+  .row .v{
+    font-family:var(--mono);font-variant-numeric:tabular-nums;
+    font-size:13.5px;text-align:right;color:var(--ink);
+  }
+  .row.is-low .v{color:var(--warn)}
+  .row.is-low .ttl{color:var(--ink)}
+  /* ---------- 结论 + 动作 ---------- */
+  .verdict{margin-top:16px;padding-top:20px;border-top:1px solid var(--line)}
+  .v-k,.a-k{
+    font-family:var(--mono);font-size:10px;letter-spacing:.2em;
+    color:var(--muted);text-transform:uppercase;margin-bottom:8px;
+  }
+  .verdict p{font-size:13.5px;line-height:1.65;color:var(--ink-2);text-wrap:balance}
+
+  [data-block="action"]{
+    margin-top:14px;padding:12px 0 12px 14px;
+    border-left:2px solid var(--act);
+    background:linear-gradient(90deg, rgba(224,86,74,.055), rgba(224,86,74,0) 62%);
+  }
+  [data-block="action"] .a-k{color:var(--act);letter-spacing:.22em}
+  [data-block="action"] p{font-size:13.5px;line-height:1.62;color:#dbe2e8;text-wrap:balance}
+
+  /* ---------- 生命体征 ---------- */
+  [data-block="vitals"]{
+    flex:0 0 372px;width:372px;
+    padding:26px 0 24px 30px;
+    display:flex;flex-direction:column;
+    background:linear-gradient(180deg, rgba(255,255,255,.012), transparent 42%);
+  }
+  .v-kick{
+    font-family:var(--mono);font-size:10px;letter-spacing:.2em;
+    color:var(--muted);text-transform:uppercase;
+  }
+  .v-kick span{font-family:var(--sans);font-size:10px;letter-spacing:.06em;margin-left:8px;color:var(--muted)}
+  .vital{
+    flex:1 1 0;min-height:0;
+    display:flex;flex-direction:column;justify-content:center;
+    border-bottom:1px solid var(--line-soft);
+  }
+  .vital:first-of-type{margin-top:10px}
+  .v-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+  .v-name{font-size:12.5px;color:var(--sub);letter-spacing:.02em}
+  .v-thr{
+    font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--ok);
+    display:inline-flex;align-items:center;gap:6px;
+  }
+  .v-thr::before{content:"";width:10px;height:2px;background:currentColor;opacity:.9;flex:0 0 10px}
+  .v-thr.warn{color:var(--warn)}
+  .v-thr.grey{color:var(--muted)}
+  .v-num{
+    margin-top:9px;
+    font-family:var(--mono);font-variant-numeric:tabular-nums;
+    font-size:38px;font-weight:600;line-height:1;
+    color:var(--ok);display:flex;align-items:baseline;gap:4px;
+  }
+  .v-num.warn{color:var(--warn)}
+  .v-num .u{font-size:19px;font-weight:400;opacity:.8}
+  .v-num.dim{color:var(--muted)}
+  .ruler{margin-top:14px}
+  .track{position:relative;height:4px;background:#1b2026}
+  .track .zone{position:absolute;top:0;bottom:0;background:var(--ok-zone)}
+  .track .mark{position:absolute;top:-5px;width:2px;height:12px;background:var(--ink)}
+  .track.nodata{
+    background:repeating-linear-gradient(90deg,#1e232a 0 6px,transparent 6px 11px);
+    -webkit-mask-image:linear-gradient(90deg,#000 86%,transparent 100%);
+    mask-image:linear-gradient(90deg,#000 86%,transparent 100%);
+  }
+  .scale{position:relative;height:11px;margin-top:9px}
+  .scale span{
+    position:absolute;top:0;font-family:var(--mono);font-size:10px;
+    color:var(--muted);line-height:1;
+  }
+  .scale span.l{left:0}
+  .scale span.r{right:0}
+
+  .v-foot{
+    margin-top:auto;padding-top:16px;border-top:1px solid var(--line);
+    font-size:11px;line-height:1.7;color:var(--muted);
+  }
+  .v-foot b{font-family:var(--mono);color:var(--sub);font-weight:600}
+
+  /* ---------- 深入入口 ---------- */
+  [data-block="entries"]{
+    flex:0 0 64px;height:64px;
+    display:flex;align-items:stretch;
+    border-top:1px solid var(--line);
+    margin-bottom:16px;
+  }
+  .entry{
+    flex:1 1 0;min-width:0;
+    display:flex;flex-direction:column;justify-content:center;gap:4px;
+    padding:0 20px;
+  }
+  .entry:first-child{padding-left:0}
+  .entry + .entry{border-left:1px solid var(--line-soft)}
+  .e-top{display:flex;align-items:baseline;gap:8px}
+  .e-idx{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.1em}
+  .e-name{font-size:12.5px;color:var(--ink-2)}
+  .e-note{
+    font-size:10px;color:var(--muted);line-height:1.35;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+</style>
+</head>
+<body>
+<div id="screen">
+
+  <!-- ============ 状态带 ============ -->
+  <header data-block="topbar">
+    <div class="tb-left">
+      <span class="dot"></span>
+      <span class="tb-name">3D打印小艺</span>
+      <span class="tb-sep"></span>
+      <span class="tb-meta">1 小时前同步</span>
+      <span class="tb-sep"></span>
+      <span class="tb-meta"><b>46</b> 条作品</span>
+      <span class="tb-sep"></span>
+      <span class="tb-meta">中位数样本 <b>39</b> 条</span>
+    </div>
+    <div class="tb-right">
+      <span class="tb-label">总判断</span>
+      <span class="tb-verdict"><i></i>偏离</span>
+    </div>
+  </header>
+
+  <!-- ============ 导航 ============ -->
+  <nav data-block="nav">
+    <span class="nav-i on">概览</span>
+    <span class="nav-i">作品</span>
+    <span class="nav-i">诊断</span>
+    <span class="nav-i">权重</span>
+    <span class="nav-i">定位</span>
+    <span class="nav-i">合规</span>
+    <span class="nav-i">知识</span>
+    <span class="nav-i">数据源</span>
+    <span class="nav-i">设置</span>
+    <span class="nav-tail">v0.7.1 · 本地库</span>
+  </nav>
+
+  <main>
+    <!-- ============ 诊断结论区 ============ -->
+    <section data-block="judgement">
+      <div class="d-kick">
+        <span>diagnosis</span>
+        <span class="zh">按播放升序 · 取最低 5 条</span>
+      </div>
+
+      <h1 class="judge"><span class="arrow">›</span>16 条作品播放明显偏低</h1>
+      <p class="d-sub">只有账号中位数的 <span class="warn">2%</span>，而且推进来的人也没留住</p>
+
+      <div class="evid">
+        <div class="ev"><i>这条播放</i><b>20</b></div>
+        <div class="ev"><i>占中位数</i><b class="warn">2%</b></div>
+        <div class="ev"><i>账号中位数</i><b>901</b></div>
+      </div>
+
+      <div class="list" data-block="list">
+        <div class="list-head"><span>LOWEST 5 · 按播放升序</span><span class="r">播放</span></div>
+        <div class="row is-low">
+          <span class="idx">01</span>
+          <span class="ttl">工业相机标定板夹具如何适配多种规格？3D打印能小批量改版吗？</span>
+          <span class="v">20</span>
+        </div>
+        <div class="row">
+          <span class="idx">02</span>
+          <span class="ttl">实验仪器透明观察窗如何快速评审？3D打印能把结构一起做出来吗？</span>
+          <span class="v">23</span>
+        </div>
+        <div class="row">
+          <span class="idx">03</span>
+          <span class="ttl">汽车进气歧管内部气道怎么定制？3D打印能整合分支接口吗？</span>
+          <span class="v">41</span>
+        </div>
+        <div class="row">
+          <span class="idx">04</span>
+          <span class="ttl">你是不是也以为这是注塑件</span>
+          <span class="v">72</span>
+        </div>
+        <div class="row">
+          <span class="idx">05</span>
+          <span class="ttl">展会前一周要出样品，开模根本来不及</span>
+          <span class="v">78</span>
+        </div>
+      </div>
+
+      <div class="verdict">
+        <div class="v-k">结论</div>
+        <p>这 20 播放，2 秒就划走一半多、5 秒只剩三成，两项都没到健康线：平台其实推了，但推来的人没留住。</p>
+      </div>
+
+      <div data-block="action">
+        <div class="a-k">必须动手</div>
+        <p>先别动选题——前 5 秒修好，同样的选题能多活一倍。第一帧直接上结果，删掉开场白，第 4–5 秒放一句反常识的判断。</p>
+      </div>
+    </section>
+
+    <!-- ============ 生命体征 ============ -->
+    <aside data-block="vitals">
+      <div class="v-kick">vitals<span>生命体征</span></div>
+
+      <div class="vital">
+        <div class="v-head">
+          <span class="v-name">2 秒跳出</span>
+          <span class="v-thr warn">健康 ≤40%</span>
+        </div>
+        <div class="v-num warn">58<span class="u">%</span></div>
+        <div class="ruler">
+          <div class="track">
+            <span class="zone" style="left:0;width:66.7%"></span>
+            <span class="mark" style="left:96.7%"></span>
+          </div>
+          <div class="scale">
+            <span class="l">0</span>
+            <span style="left:66.7%;transform:translateX(-50%);color:#9aa3ac">40</span>
+            <span class="r">60</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="vital">
+        <div class="v-head">
+          <span class="v-name">5 秒完播</span>
+          <span class="v-thr warn">健康 ≥45%</span>
+        </div>
+        <div class="v-num warn">33<span class="u">%</span></div>
+        <div class="ruler">
+          <div class="track">
+            <span class="zone" style="left:45%;width:55%"></span>
+            <span class="mark" style="left:33%"></span>
+          </div>
+          <div class="scale">
+            <span class="l">0</span>
+            <span style="left:45%;transform:translateX(-50%);color:#9aa3ac">45</span>
+            <span class="r">100</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="vital" style="border-bottom:0">
+        <div class="v-head">
+          <span class="v-name">完播率</span>
+          <span class="v-thr grey">次日才有</span>
+        </div>
+        <div class="v-num dim">—</div>
+        <div class="ruler">
+          <div class="track nodata"></div>
+          <div class="scale">
+            <span class="l">0</span>
+            <span class="r">100</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="v-foot">
+        健康线：2 秒跳出 ≤40%，5 秒完播 ≥45%。<br>
+        对照口径 <b>901</b> 为账号中位数，样本 <b>39</b> 条。
+      </div>
+    </aside>
+  </main>
+
+  <!-- ============ 深入入口 ============ -->
+  <footer data-block="entries">
+    <div class="entry">
+      <div class="e-top"><span class="e-idx">01</span><span class="e-name">作品拆解</span></div>
+      <div class="e-note">46 条作品</div>
+    </div>
+    <div class="entry">
+      <div class="e-top"><span class="e-idx">02</span><span class="e-name">播放预期</span></div>
+      <div class="e-note">用你自己的历史作品比高低</div>
+    </div>
+    <div class="entry">
+      <div class="e-top"><span class="e-idx">03</span><span class="e-name">标题规律</span></div>
+      <div class="e-note">钩子 + 长度 + T+1/T+7</div>
+    </div>
+    <div class="entry">
+      <div class="e-top"><span class="e-idx">04</span><span class="e-name">合规复核</span></div>
+      <div class="e-note">词命中后做语境判断</div>
+    </div>
+  </footer>
+
+</div>
+</body>
+</html>

@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { appState } from '../composables/useApp'
-import { pct, num, relDays } from '../utils/format'
-import { analyzeFunnel } from '@shared/core/funnel'
+import { pct, num, pubTime } from '../utils/format'
+import { annotateVideos, reviewTitle } from '@shared/core/title'
 import type { Video } from '@shared/types'
-import Icon from '../components/Icon.vue'
 import VideoDrawer from '../components/VideoDrawer.vue'
 
 /**
@@ -23,7 +22,14 @@ const positioning = computed(() => bundle.value?.positioning)
 const videos = computed(() => bundle.value?.videos ?? [])
 const playMedian = computed(() => bundle.value?.playMedian ?? 0)
 const drawerId = ref<string | null>(null)
-const showRest = ref(false)
+const showMoreFeatures = ref(false)
+/** 依据默认收起：首页先给结论和建议，细节等读者点开 */
+const showDetails = ref(false)
+
+const annotations = computed(() => annotateVideos(videos.value, bundle.value?.playMedian ?? 0))
+const topVideo = computed(() => [...videos.value].sort((a, b) => b.metrics.playCount - a.metrics.playCount)[0] ?? null)
+const topTitleReview = computed(() => (topVideo.value ? reviewTitle(topVideo.value.title) : null))
+const topAnnotation = computed(() => (topVideo.value ? annotations.value.get(topVideo.value.awemeId) : null))
 
 /** 没进流量池：播放低于账号中位数 30% */
 const stuck = computed(() =>
@@ -46,10 +52,16 @@ const weakest = computed(() => {
 const sampleCount = computed(() => videos.value.filter((v) => v.metrics.playCount >= 100).length)
 const thinSample = computed(() => sampleCount.value > 0 && sampleCount.value < 5)
 
+/** 留存数据是否已经回来：次日才回填，没回来就不能对"留没留住"下判断 */
+function hasRetention(v: Video): boolean {
+  return v.metrics.exit2s !== null && v.metrics.finish5s !== null
+}
+
 /** 留存是否过关。这是判断"内容好不好"的唯一依据，别拿播放量反推内容 */
 function retentionOk(v: Video): boolean {
+  if (!hasRetention(v)) return false
   const { exit2s, finish5s } = v.metrics
-  return exit2s !== null && finish5s !== null && exit2s <= 0.4 && finish5s >= 0.45
+  return exit2s! <= 0.4 && finish5s! >= 0.45
 }
 
 /** 播放最低的那条：判断和证据都围着它转 */
@@ -75,17 +87,14 @@ const verdict = computed(() => {
   }
   if (stuck.value.length && worstVideo.value) {
     const low = worstVideo.value
-    if (retentionOk(low)) {
-      return {
-        main: '不是内容差，是这条太挑人了',
-        sub: '内容点的人群太精准，这类流量池就这么大'
-      }
-    }
     const ratio = playMedian.value ? Math.round((low.metrics.playCount / playMedian.value) * 100) : 0
-    return {
-      main: `${stuck.value.length} 条作品播放明显偏低`,
-      sub: `只有账号中位数的 ${ratio}%，而且推进来的人也没留住`
-    }
+    const st = retentionState()
+    const sub = st.passes
+      ? `只有你平时水平的 ${ratio}%——推是推出去了，点开的人太少`
+      : st.fails.length
+        ? `只有你平时水平的 ${ratio}%，而且点开的人大多没看下去`
+        : `只有你平时水平的 ${ratio}%`
+    return { main: `${stuck.value.length} 条作品播放明显偏低`, sub }
   }
   if (weakest.value && weakest.value.score / weakest.value.max < 0.7) {
     return { main: `最大短板：${weakest.value.label}`, sub: `六维里最短的一块，只拿到 ${weakest.value.score}/${weakest.value.max} 分` }
@@ -94,8 +103,11 @@ const verdict = computed(() => {
 })
 
 /**
- * 判断背后的那几句人话。
- * 不用"初始池""达标加推""负反馈"这类行话——那些词解释起来比结论还长。
+ * 判断背后的那几句人话（折叠在「为什么这么建议」里）。
+ *
+ * 和判断句、建议卡共用 retentionState()，三处说的必须是同一件事：
+ * 留存过关就说"内容没问题、卡在门口"；没过线就说"先把前 5 秒修好"；
+ * 数据没回来就只讲能确定的那一半，不硬下结论。
  */
 const why = computed<string[]>(() => {
   if (!videos.value.length) return ['同步之后，这里会给出今天该改的那一处，以及判断的依据。']
@@ -103,33 +115,44 @@ const why = computed<string[]>(() => {
   if (stuck.value.length && worstVideo.value) {
     const low = worstVideo.value
     const best = bestVideo.value
+    const st = retentionState()
+    const usual = playMedian.value ? num(Math.round(playMedian.value)) : '—'
     const gapLine =
       best && best.awemeId !== low.awemeId && low.metrics.playCount > 0
-        ? `同一批内容里，播放最高那条是 ${num(best.metrics.playCount)}，差了 ${Math.round(best.metrics.playCount / Math.max(1, low.metrics.playCount))} 倍。`
+        ? `同一批里播放最高那条是 ${num(best.metrics.playCount)}，差了 ${Math.round(best.metrics.playCount / Math.max(1, low.metrics.playCount))} 倍。`
         : ''
 
-    if (retentionOk(low)) {
+    // 留存过关：内容没问题，卡在门口
+    if (st.passes) {
       const lines = [
-        `这条 ${num(low.metrics.playCount)} 播放，但刷到的人基本都留下了：${pct(low.metrics.exit2s, 0)} 两秒内划走、${pct(low.metrics.finish5s, 0)} 看完了前 5 秒。片子本身没问题。`,
-        `差的不是质量，是人数。这条视频点的人群太精准——真正关心这个话题的就那么一小圈人，这类流量池就这么大，所以播放只有这么多。不是被限流，也不是拍得不好。`,
-        gapLine + '想让数字涨，把入口放宽一圈（标题、封面、切入角度往大众靠一点），别动内容本身。'
+        `这条 ${num(low.metrics.playCount)} 播放，你平时水平是 ${usual} 左右。点开的人其实看下去了（${st.readout}），片子本身没毛病。`,
+        '差的不是质量，是人数：这几条标题都在讲工艺和参数，只有本来就懂这行的人才会点。推荐没被克扣，是门口太窄。',
+        gapLine + '想让数字涨，先把标题改成"替客户做成了什么"，封面换成成品图。内容一个字都不用改。'
       ]
       if (thinSample.value) {
-        lines.push(
-          `另外说明一句：你现在只有 ${sampleCount.value} 条作品，上面那个"账号中位数"其实就是这几条的平均值，用它比高低不太成立。攒到 5 条以上，这里的判断才稳。`
-        )
+        lines.push(`另外说明一句：你现在只有 ${sampleCount.value} 条作品，上面那个"平时水平"其实就是这几条的平均值，用它比高低不太稳。`)
       }
       return lines
     }
 
-    const lines = [
-      `这条 ${num(low.metrics.playCount)} 播放，2 秒跳出 ${pct(low.metrics.exit2s, 0)}、5 秒完播 ${pct(low.metrics.finish5s, 0)}，两项都没到健康线：平台其实推了，但推来的人没留住。`,
-      '这种情况先别动选题——前 5 秒修好，同样的选题能多活一倍。第一帧直接上结果，删掉开场白，第 4–5 秒放一句反常识的判断。'
-    ]
-    if (thinSample.value) {
-      lines.push(`你现在只有 ${sampleCount.value} 条作品，样本偏少，这条结论先当方向看，攒够 5 条再校准。`)
+    // 留存没过线：推来的人没留住
+    if (st.fails.length) {
+      const lines = [
+        `这条 ${num(low.metrics.playCount)} 播放，${st.fails.map((e) => `${e.label} ${pct(e.value, 0)}`).join('、')}，没过线：推是推出去了，但推来的人在这几秒走掉。`,
+        '这种情况先别动选题——前 5 秒修好，同样的选题能多活一倍。第一帧直接上结果，删掉开场白，第 4–5 秒放一句反常识的判断。'
+      ]
+      if (thinSample.value) {
+        lines.push(`你现在只有 ${sampleCount.value} 条作品，样本偏少，这条结论先当方向看，攒够 5 条再校准。`)
+      }
+      return lines
     }
-    return lines
+
+    // 留存还没回填：只说能确定的那一半
+    return [
+      `这条 ${num(low.metrics.playCount)} 播放，你平时水平是 ${usual} 左右。播放这端没出问题：推是推出去了，只是点开的人少。`,
+      '留存（刷到后 2 秒内划走多少、前 5 秒看完多少）要第二天才回填，现在还判不了"点开的人到底留没留"。',
+      '数据回来再看：2 秒跳出超过 40%，问题在开头；没超，就是选题太窄。两种改法相反，别提前动手。'
+    ]
   }
 
   if (weakest.value) {
@@ -141,55 +164,125 @@ const why = computed<string[]>(() => {
   return ['四项都在基准线以上，说明内容结构没问题。保持这个结构，把更新频率稳住就行。']
 })
 
-/** 只有"没进流量池"时才展示的对比：这条 vs 账号中位数 */
-const compare = computed(() => {
-  const low = lowest.value
-  if (!stuck.value.length || !low || !playMedian.value) return null
-  return {
-    a: num(low.metrics.playCount),
-    b: num(Math.round(playMedian.value)),
-    ratio: Math.round((low.metrics.playCount / playMedian.value) * 100)
-  }
+/** 清单上方那句横向归纳：把 5 条并成一句话，而不是让读者自己比 */
+const stuckNote = computed(() => {
+  const top = stuckSorted.value.slice(0, 5)
+  if (!top.length || !playMedian.value) return ''
+  const max = Math.max(...top.map((v) => v.metrics.playCount))
+  const usual = Math.round(playMedian.value)
+  const cut = Math.round(playMedian.value * 0.3)
+  const rest = stuckSorted.value.length - top.length
+  const tail = rest > 0 ? `剩下 ${rest} 条也没到 ${num(cut)}。` : ''
+  return `这 5 条里最高的只有 ${num(max)} 播放，你平时一条能跑到 ${num(usual)} 左右。${tail}`
 })
 
 const avg = (arr: number[]) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null)
 
-/** 三条留存凭据：数字 + 标签 + 基准，健康与否只用一个小勾表示 */
+/**
+ * 留存凭据的口径：优先用判断句点名的那一条自己的留存。
+ *
+ * 旧版取全账号平均值，于是会出现「判断说没留住、凭据说三项都过了健康线」这种
+ * 同一屏两个相反结论——整体均值和个体不是一回事。这一条没有留存数据时，
+ * 退到"偏低那批"的均值，并把口径写在标题上，读者知道自己在看谁。
+ */
+const evidenceScope = computed<{ vids: Video[]; label: string } | null>(() => {
+  const low = worstVideo.value
+  if (stuck.value.length && low && hasRetention(low)) return { vids: [low], label: '这条作品' }
+  const set = stuck.value.filter(hasRetention)
+  if (set.length) return { vids: set, label: `偏低的 ${set.length} 条` }
+  const any = videos.value.filter(hasRetention)
+  if (any.length) return { vids: any, label: '账号平均' }
+  return null
+})
+
+const evidenceLabel = computed(() => evidenceScope.value?.label ?? '账号平均')
+
+/** 判断、建议、结论三处共用的留存状态，避免各说各话 */
+function retentionState(): { ready: typeof evidence.value; passes: boolean; fails: typeof evidence.value; readout: string } {
+  const ready = evidence.value.filter((e) => e.value !== null)
+  return {
+    ready,
+    passes: ready.length > 0 && ready.every((e) => e.ok),
+    fails: ready.filter((e) => !e.ok),
+    readout: ready.map((e) => `${e.label} ${pct(e.value, 0)}`).join('、')
+  }
+}
+
+/** 三条留存凭据：数字 + 标签 + 阈值方向 + 达标徽标 */
 const evidence = computed(() => {
-  const v = videos.value
-  const exits = avg(v.map((x) => x.metrics.exit2s).filter((x): x is number => x !== null))
-  const hooks = avg(v.map((x) => x.metrics.finish5s).filter((x): x is number => x !== null))
-  const finish = avg(v.map((x) => x.metrics.finishRate).filter((x): x is number => x !== null))
+  const src = evidenceScope.value?.vids ?? []
+  const mean = (f: (m: Video['metrics']) => number | null): number | null =>
+    avg(src.map((x) => f(x.metrics)).filter((x): x is number => x !== null))
+  const exits = mean((m) => m.exit2s)
+  const hooks = mean((m) => m.finish5s)
+  const finish = mean((m) => m.finishRate)
   return [
-    { key: 'exit2s', label: '2 秒跳出', value: exits, bench: '健康 ≤40%', ok: exits !== null && exits <= 0.4, count: v.filter((x) => x.metrics.exit2s !== null).length },
-    { key: 'finish5s', label: '5 秒完播', value: hooks, bench: '健康 ≥45%', ok: hooks !== null && hooks >= 0.45, count: v.filter((x) => x.metrics.finish5s !== null).length },
-    { key: 'finish', label: '完播率', value: finish, bench: '同时长基准', ok: finish !== null && finish >= 0.06, count: v.filter((x) => x.metrics.finishRate !== null).length }
+    { key: 'exit2s', label: '2 秒跳出', value: exits, limit: '≤40%', ok: exits !== null ? exits <= 0.4 : null },
+    { key: 'finish5s', label: '5 秒完播', value: hooks, limit: '≥45%', ok: hooks !== null ? hooks >= 0.45 : null },
+    { key: 'finish', label: '完播率', value: finish, limit: '≥6%', ok: finish !== null ? finish >= 0.06 : null }
   ]
 })
 
-/** 凭据区的一句收束：直接回答"都没问题，为什么还是没流量" */
-const evidenceNote = computed(() => {
-  const ready = evidence.value.filter((e) => e.value !== null)
-  if (!ready.length) return '留存数据次日才算，今天先看播放和来源。'
-  if (ready.every((e) => e.ok)) return '三项都过了健康线：内容不用改，是看得见它的人本来就少。'
-  const bad = ready.find((e) => !e.ok)
-  return bad ? `${bad.label}没到健康线，这是眼下最该先修的一处。` : ''
+/**
+ * 今天到底改什么。
+ *
+ * 用户原话：「内容不用改，那要改什么才能提升流量，要指出来」。
+ * 所以结论之后必须紧跟一条能立刻动手的建议，而且要用大白话讲清"改哪、怎么改"；
+ * 专业词（留存、2 秒跳出、完播率）只在括号里解释一次，不当主角。
+ */
+const suggestion = computed<{ title: string; detail: string; note: string; more: { title: string; detail: string }[] } | null>(() => {
+  if (!stuck.value.length) return null
+  const { ready, passes, fails, readout } = retentionState()
+
+  if (passes) {
+    return {
+      title: '内容不用改，改标题和封面',
+      detail:
+        '同一支片子，标题先说它能替客户做成什么、省下什么，再说用了什么工艺。现在这几条标题都在讲参数，圈外人一眼看不懂，自然不会点。封面同理：放成品，别放过程图。',
+      note: `依据：${readout}（2 秒跳出＝刷到后 2 秒内划走的人占多少，5 秒完播＝前 5 秒看完的人占多少），都在合格线内——点开的人其实看下去了。`,
+      more: [
+        {
+          title: '同一支片子，切两个人群各发一次',
+          detail: '一条写圈内版（讲参数、讲工艺），一条写结果版（讲省了什么、做成了什么）。同样内容发两次，哪个人群播放高，下一条就往那边靠。'
+        },
+        {
+          title: '封面统一换成成品图',
+          detail: '现在封面多是过程图或建模界面，圈外人看不出"这是什么"。把做好的零件拍实、占满画面，配一句"这个件原本要开模"。'
+        }
+      ]
+    }
+  }
+  if (fails.length) {
+    return {
+      title: '先把开头 5 秒修好，再去想流量',
+      detail:
+        '第一帧直接上结果，删掉所有开场白，第 4–5 秒放一句反常识的判断。同样的选题，开头修好，播放能多活一倍。',
+      note: `依据：${fails.map((e) => `${e.label} ${pct(e.value, 0)}`).join('、')}，没过 ${fails[0].limit} 这条线——推给更多人，他们也在这几秒走掉。`,
+      more: [
+        {
+          title: '对照播放最高那条，抄它的开头',
+          detail: '翻出账号里播放最高的那条，只看前 3 秒：什么画面、第一句说了什么、字幕怎么排。用同样结构重做这条开头，内容还是你自己的。'
+        },
+        {
+          title: '封面和第一帧用同一张',
+          detail: '别一张成品图、一张过程图——用户点进来会对不上，觉得"点错了"就划走。'
+        }
+      ]
+    }
+  }
+  return {
+    title: '等一天再看，今天别改片子',
+    detail:
+      '留存（刷到后 2 秒内划走多少、前 5 秒看完多少）要第二天才回填。数据没回来就改开头，很可能把唯一做对的地方改坏。今天能做的是：下一条发布时把标题往大众靠一点。',
+    note: '依据：这条作品的留存数据还没回填，现在只能确定"点开的人少"，还不能确定"点开的人留没留"。',
+    more: [
+      {
+        title: '把这条和播放最高那条的封面并排放',
+        detail: '两张截在一起比：哪张一眼知道"发生了什么"，就用哪张的结构重排这一条的封面。'
+      }
+    ]
+  }
 })
-
-const focusVideo = computed(() => {
-  if (stuck.value.length) return [...stuck.value].sort((a, b) => a.metrics.playCount - b.metrics.playCount)[0]
-  return videos.value.find((v) => v.metrics.exit2s !== null) ?? videos.value[0] ?? null
-})
-
-const focusFunnel = computed(() =>
-  focusVideo.value ? analyzeFunnel(focusVideo.value.metrics, { medianPlay: playMedian.value }) : null
-)
-
-const actions = computed(() => focusFunnel.value?.primary.actions ?? [])
-const leadAction = computed(() => actions.value[0] ?? null)
-const restActions = computed(() => actions.value.slice(1))
-
-const focusTitle = computed(() => (focusVideo.value?.title ?? '').split('#')[0].trim())
 
 const overview = computed(() => bundle.value?.overview)
 
@@ -223,7 +316,7 @@ function cleanTitle(t: string): string {
 function rowFlag(v: Video): { text: string; low: boolean } | null {
   const play = v.metrics.playCount
   const median = playMedian.value
-  if (!retentionOk(v)) return { text: '开头劝退', low: true }
+  if (hasRetention(v) && !retentionOk(v)) return { text: '开头劝退', low: true }
   if (median > 0 && play < median * 0.5) return { text: '内容过关·看的人少', low: true }
   if (median > 0 && play >= median) return { text: '跑得动', low: false }
   return null
@@ -241,93 +334,125 @@ function open(id: string | undefined): void {
 
 <template>
   <div class="dash">
-    <!-- ① 判断 + 凭据：一左一右各说一件事 -->
+    <!-- ① 判断：一列到底。先说什么情况，一句人话讲清问题出在门头还是片子 -->
     <section class="head">
-      <div class="verdict">
-        <p class="kicker">今天的判断</p>
-        <h1 class="verdict-main">{{ verdict.main }}</h1>
-        <p class="verdict-sub">{{ verdict.sub }}</p>
+      <p class="kicker">今天的判断</p>
+      <h1 class="verdict-main">{{ verdict.main }}</h1>
+      <p class="verdict-sub">{{ verdict.sub }}</p>
+    </section>
 
-        <!-- 说哪条就是哪条：点进去看这条的完整分析。只列前 5 条，再多就顶掉判断句 -->
-        <div v-if="stuckSorted.length" class="stuck-list">
-          <span class="stuck-label">就是这几条：</span>
-          <button v-for="v in stuckSorted.slice(0, 5)" :key="v.awemeId" class="stuck-item" @click="open(v.awemeId)">
-            {{ cleanTitle(v.title) }}
-            <span class="stuck-play num">{{ num(v.metrics.playCount) }}</span>
-          </button>
-          <RouterLink v-if="stuckSorted.length > 5" to="/videos" class="stuck-more">
-            等 {{ stuckSorted.length }} 条 →
-          </RouterLink>
+    <!-- ② 建议：紧贴判断，只讲"改哪、怎么改"，不讲原理 -->
+    <section v-if="suggestion" class="advice">
+      <p class="kicker accent">先改这一处</p>
+      <h2 class="advice-title">{{ suggestion.title }}</h2>
+      <p class="advice-detail">{{ suggestion.detail }}</p>
+    </section>
+
+    <!-- ③ 是哪几条：点名到具体作品，点进去看这条的完整分析 -->
+    <section v-if="stuckSorted.length" class="stuck">
+      <div class="stuck-head">
+        <span class="stuck-label">就是这几条</span>
+        <span class="stuck-hint">按播放从低到高</span>
+        <RouterLink v-if="stuckSorted.length > 5" to="/videos" class="stuck-more">
+          等 {{ stuckSorted.length }} 条 →
+        </RouterLink>
+      </div>
+      <p v-if="stuckNote" class="stuck-note">{{ stuckNote }}</p>
+      <div class="stuck-list">
+        <button v-for="v in stuckSorted.slice(0, 5)" :key="v.awemeId" class="stuck-item" @click="open(v.awemeId)">
+          <span class="stuck-name">{{ cleanTitle(v.title) }}</span>
+          <span class="stuck-play num">{{ num(v.metrics.playCount) }}</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ④ 依据：默认收起。首页先给结论和建议，想看为什么点开 -->
+    <section v-if="suggestion || evidence.length" class="basis">
+      <button class="basis-toggle" :aria-expanded="showDetails" @click="showDetails = !showDetails">
+        <span>{{ showDetails ? '收起依据' : '为什么这么建议' }}</span>
+        <span class="basis-caret">{{ showDetails ? '▴' : '▾' }}</span>
+      </button>
+
+      <div v-if="showDetails" class="basis-body">
+        <p v-if="suggestion" class="basis-note">{{ suggestion.note }}</p>
+
+        <div class="band-head">
+          <p class="kicker">留存凭据 · {{ evidenceLabel }}</p>
+          <RouterLink to="/videos" class="band-more">逐条看 →</RouterLink>
         </div>
-
-        <div v-if="compare" class="compare-wrap">
-          <div class="compare">
-            <div class="cmp">
-              <span class="cmp-num num">{{ compare.a }}</span>
-              <span class="cmp-label">这条播放</span>
-            </div>
-            <div class="cmp-mid">
-              <span class="cmp-ratio num">{{ compare.ratio }}%</span>
-              <span class="cmp-ratio-label">占比</span>
-            </div>
-            <div class="cmp">
-              <span class="cmp-num num">{{ compare.b }}</span>
-              <span class="cmp-label">账号中位数</span>
-            </div>
+        <div class="band-grid">
+          <div v-for="e in evidence" :key="e.key" class="ev" :data-ok="e.ok === null ? 'none' : e.ok ? 'yes' : 'no'">
+            <span class="ev-num num" :data-empty="e.value === null">{{ e.value === null ? '—' : pct(e.value, 0) }}</span>
+            <span class="ev-label">{{ e.label }}</span>
+            <span class="ev-bench">{{ e.value === null ? '次日才有' : `${e.limit} 才健康` }}</span>
+            <span v-if="e.value !== null" class="ev-badge">{{ e.ok ? '达标' : '未达标' }}</span>
           </div>
-          <p class="cmp-foot">
-            中位数取自 {{ sampleCount }} 条作品{{ thinSample ? '，样本偏少，只看相对高低' : '' }}
-          </p>
         </div>
 
         <div class="why">
           <p v-for="(line, i) in why" :key="i">{{ line }}</p>
         </div>
-      </div>
 
-      <aside class="evidence">
-        <p class="kicker">留存凭据</p>
-        <div class="ev-list">
-          <div v-for="e in evidence" :key="e.key" class="ev">
-            <span class="ev-num num" :data-empty="e.value === null">
-              {{ e.value === null ? '—' : pct(e.value, 0) }}
-            </span>
-            <span class="ev-body">
-              <span class="ev-label">{{ e.label }}</span>
-              <span class="ev-bench">{{ e.value === null ? '次日才有' : e.bench }}</span>
-            </span>
-            <Icon v-if="e.value !== null && e.ok" name="check" :size="13" class="ev-ok" />
-          </div>
+        <div v-if="suggestion?.more.length" class="more-actions">
+          <p class="kicker">还可以这样做</p>
+          <ul>
+            <li v-for="a in suggestion.more" :key="a.title">
+              <span class="rest-title">{{ a.title }}</span>
+              <span class="rest-detail">{{ a.detail }}</span>
+            </li>
+          </ul>
         </div>
-        <p class="ev-note">{{ evidenceNote }}</p>
-        <RouterLink to="/videos" class="ev-more">逐条看 →</RouterLink>
-      </aside>
-    </section>
-
-    <!-- ② 动作：全页唯一一张卡，也是唯一要求你动手的地方 -->
-    <section v-if="leadAction" class="todo">
-      <p class="kicker accent">先做这一件</p>
-      <h2 class="todo-title">{{ leadAction.title }}</h2>
-      <p class="todo-detail">{{ leadAction.detail }}</p>
-
-      <div class="todo-foot">
-        <button v-if="restActions.length" class="link" @click="showRest = !showRest">
-          {{ showRest ? '收起' : `另外 ${restActions.length} 条` }}
-        </button>
-        <button class="link" @click="open(focusVideo?.awemeId)">
-          {{ focusTitle ? '完整诊断 →' : '去同步 →' }}
-        </button>
       </div>
-
-      <ul v-if="showRest" class="todo-rest">
-        <li v-for="a in restActions" :key="a.title">
-          <span class="rest-title">{{ a.title }}</span>
-          <span class="rest-detail">{{ a.detail }}</span>
-        </li>
-      </ul>
     </section>
 
-    <!-- ③ 账目：三个次要分数压成一行，只有一条分隔线 -->
+    <!-- 新能力入口：不要把新功能藏在二级页面，概览直接告诉用户去哪里用 -->
+    <section class="discover">
+      <div class="discover-head">
+        <div>
+          <p class="kicker">这版新增</p>
+          <p class="discover-title">不只看结论，点进去看证据</p>
+        </div>
+        <span class="t-tiny">每张卡都能直接打开</span>
+      </div>
+      <div class="discover-grid">
+        <RouterLink to="/videos" class="discover-card">
+          <span class="discover-index num">01</span>
+          <span class="discover-body">
+            <span class="discover-name">作品拆解</span>
+            <span class="discover-desc">爆款等级、标题钩子、增长曲线和 T+1/T+7，点任意作品看完整分析</span>
+            <span class="discover-meta">{{ videos.length }} 条作品 →</span>
+            <span v-if="topAnnotation" class="discover-sample">最高播放：{{ topAnnotation.tier.label }} · {{ topAnnotation.value.label }}</span>
+            <span v-if="topTitleReview?.hooks.length" class="discover-sample">标题：{{ topTitleReview.hooks.map((h) => h.label).join(' + ') }}</span>
+          </span>
+        </RouterLink>
+        <RouterLink to="/weight" class="discover-card">
+          <span class="discover-index num">02</span>
+          <span class="discover-body">
+            <span class="discover-name">播放预期</span>
+            <span class="discover-desc">用你自己的历史作品算偏低、常态、偏高区间，不再凭感觉猜</span>
+            <span class="discover-meta">P25 / P50 / P75 →</span>
+          </span>
+        </RouterLink>
+        <RouterLink to="/knowledge" class="discover-card">
+          <span class="discover-index num">03</span>
+          <span class="discover-body">
+            <span class="discover-name">标题规律</span>
+            <span class="discover-desc">从高播放标题里找你自己的有效词，不套别人的爆款模板</span>
+            <span class="discover-meta">进入知识库 →</span>
+          </span>
+        </RouterLink>
+        <RouterLink to="/compliance" class="discover-card">
+          <span class="discover-index num">04</span>
+          <span class="discover-body">
+            <span class="discover-name">合规复核</span>
+            <span class="discover-desc">词面命中后再做语境判断，同时给出处解释和改写建议</span>
+            <span class="discover-meta">{{ compliance?.findings.length ?? 0 }} 处当前命中 →</span>
+          </span>
+        </RouterLink>
+      </div>
+    </section>
+
+    <!-- ⑤ 账目：三个次要分数压成一行，只有一条分隔线 -->
     <section class="ledger">
       <div class="ledger-items">
         <span v-for="it in ledger" :key="it.label" class="ledger-item">
@@ -337,7 +462,7 @@ function open(id: string | undefined): void {
       <RouterLink v-if="pendingNotes" to="/compliance" class="ledger-link">另有 {{ pendingNotes }} 条提醒 →</RouterLink>
     </section>
 
-    <!-- ④ 作品：安静的一行行 -->
+    <!-- ⑥ 作品：安静的一行行 -->
     <section class="recent">
       <div class="recent-head">
         <p class="kicker">最近作品</p>
@@ -352,7 +477,7 @@ function open(id: string | undefined): void {
           <span v-if="rowFlag(v)" class="recent-flag" :data-low="rowFlag(v)!.low">{{ rowFlag(v)!.text }}</span>
         </span>
         <span class="recent-meta">
-          <span>{{ relDays(v.publishAt) }}</span>
+          <span>{{ pubTime(v.publishAt) }}</span>
           <span class="sep">·</span>
           <span class="num">{{ num(v.metrics.playCount) }} 播放</span>
           <span class="sep">·</span>
@@ -375,11 +500,12 @@ function open(id: string | undefined): void {
 </template>
 
 <style scoped>
+/* 一列到底：760px 是「一条动线」的宽度，再宽眼睛就会左右跳 */
 .dash {
   display: flex;
   flex-direction: column;
-  gap: 30px;
-  max-width: 960px;
+  gap: 34px;
+  max-width: 760px;
   margin: 0 auto;
 }
 
@@ -398,21 +524,16 @@ function open(id: string | undefined): void {
 .link {
   font-size: 12.5px;
   color: var(--signal);
-  border-bottom: 1px solid var(--signal);
-  padding-bottom: 1px;
   transition: opacity 0.16s var(--ease);
 }
 
 .link:hover {
-  opacity: 0.75;
+  opacity: 0.65;
 }
 
 /* ---------- ① 判断 ---------- */
 .head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 250px;
-  gap: 44px;
-  align-items: stretch;
+  display: block;
 }
 
 .verdict-main {
@@ -430,33 +551,90 @@ function open(id: string | undefined): void {
   color: var(--sub);
 }
 
-/* 判断句点名的那几条：可点进分析，朱红+下划线让它一眼可辨 */
-.stuck-list {
-  margin-top: 12px;
+/* 判断句点名的那几条：左侧标签 + 单列清单，标题统一截断，播放量右对齐 */
+.stuck {
+  margin-top: 0;
+}
+
+/* 证据批注：把 5 条横向归纳成一句话，放在清单上方而不是埋在脚注里 */
+.stuck-note {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.stuck-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px 10px;
+  gap: 10px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--line-strong);
 }
 
 .stuck-label {
-  font-size: 12.5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
   color: var(--muted);
 }
 
-.stuck-item {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 12.5px;
+.stuck-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.stuck-more {
+  margin-left: auto;
+  font-size: 11.5px;
   color: var(--signal);
-  border-bottom: 1px solid var(--signal);
-  padding-bottom: 1px;
   transition: opacity 0.16s var(--ease);
 }
 
+.stuck-more:hover {
+  opacity: 0.65;
+}
+
+.stuck-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.stuck-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 16px;
+  width: 100%;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  transition: background 0.16s var(--ease);
+}
+
+.stuck-item:last-child {
+  border-bottom: none;
+}
+
 .stuck-item:hover {
-  opacity: 0.75;
+  background: var(--surface-2);
+}
+
+.stuck-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  transition: color 0.16s var(--ease);
+}
+
+.stuck-item:hover .stuck-name {
+  color: var(--ink);
 }
 
 .stuck-play {
@@ -464,79 +642,86 @@ function open(id: string | undefined): void {
   color: var(--muted);
 }
 
-.stuck-more {
-  font-size: 12.5px;
-  color: var(--signal);
-  border-bottom: 1px solid var(--signal);
-  padding-bottom: 1px;
-}
-
-.compare-wrap {
-  margin-top: 24px;
-}
-
-.compare {
-  display: flex;
-  align-items: stretch;
-  gap: 26px;
-  padding: 18px 22px;
+/* ---------- ② 建议：全页第二个重心，红笔只落在判断与这里 ---------- */
+.advice {
+  padding: 22px 24px 20px;
   border-radius: var(--radius-lg);
   background: var(--surface);
   border: 1px solid var(--line);
-  width: fit-content;
-  min-width: 340px;
+  border-left: 3px solid var(--signal);
 }
 
-.cmp-foot {
-  margin-top: 8px;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.cmp {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.cmp-num {
+.advice-title {
   font-family: var(--font-serif);
-  font-size: 28px;
+  font-size: 24px;
+  line-height: 1.4;
   font-weight: 700;
-  line-height: 1.1;
   color: var(--ink);
 }
 
-.cmp-label {
-  font-size: 11.5px;
-  color: var(--muted);
+.advice-detail {
+  margin-top: 10px;
+  max-width: 62ch;
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--ink-2);
 }
 
-.cmp-mid {
+/* ---------- ④ 依据：默认收起，点开才展开数据 ---------- */
+.basis {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.basis-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--signal);
+  transition: opacity 0.16s var(--ease);
+}
+
+.basis-toggle:hover {
+  opacity: 0.7;
+}
+
+.basis-caret {
+  font-size: 10px;
+}
+
+.basis-body {
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-  align-items: center;
+  gap: 20px;
+  margin-top: 18px;
+}
+
+/* 依据的引子：一句"凭什么这么建议"，比一排数字先到 */
+.basis-note {
+  padding-left: 12px;
+  border-left: 2px solid var(--line-strong);
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--sub);
+}
+
+.more-actions ul {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.more-actions li {
+  display: flex;
+  flex-direction: column;
   gap: 3px;
-  padding: 8px 22px 0;
-  border-left: 1px solid var(--line);
-  border-right: 1px solid var(--line);
-}
-
-.cmp-ratio {
-  font-family: var(--font-serif);
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--signal);
-}
-
-.cmp-ratio-label {
-  font-size: 11px;
-  color: var(--muted);
 }
 
 .why {
-  margin-top: 22px;
   font-size: 14px;
   line-height: 1.9;
   color: var(--ink-2);
@@ -551,50 +736,66 @@ function open(id: string | undefined): void {
   color: var(--sub);
 }
 
-/* ---------- ① 凭据 ---------- */
-.evidence {
-  padding-top: 2px;
+/* ---------- 凭据三格：方向与达标都写在脸上 ---------- */
+.band-head {
   display: flex;
-  flex-direction: column;
-  height: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
 }
 
-.ev-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.band-more {
+  font-size: 11.5px;
+  color: var(--signal);
+  white-space: nowrap;
+  transition: opacity 0.16s var(--ease);
+}
+
+.band-more:hover {
+  opacity: 0.65;
+}
+
+.band-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
 }
 
 .ev {
-  display: grid;
-  grid-template-columns: 66px minmax(0, 1fr) 14px;
-  align-items: center;
-  gap: 12px;
-  padding: 13px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.ev:first-child {
-  border-top: 1px solid var(--line);
-}
-
-.ev-num {
-  font-family: var(--font-serif);
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--ink);
-  line-height: 1.15;
-}
-
-.ev-num[data-empty='true'] {
-  color: var(--muted);
-}
-
-.ev-body {
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  padding: 15px 16px 14px;
+  border-right: 1px solid var(--line);
+}
+
+.ev:last-child {
+  border-right: none;
+}
+
+.ev-num {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+/* 数字自己带色：不只靠徽标传达状态，色弱用户也能读 */
+.ev[data-ok='yes'] .ev-num {
+  color: var(--good);
+}
+
+.ev[data-ok='no'] .ev-num {
+  color: var(--warn);
+}
+
+.ev-num[data-empty='true'] {
+  color: var(--muted);
 }
 
 .ev-label {
@@ -607,77 +808,126 @@ function open(id: string | undefined): void {
   color: var(--muted);
 }
 
-.ev-ok {
+.ev-badge {
+  align-self: flex-start;
+  margin-top: 7px;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.ev[data-ok='yes'] .ev-badge {
   color: var(--good);
+  border-color: var(--good-mid);
+  background: var(--good-soft);
+}
+
+.ev[data-ok='no'] .ev-badge {
+  color: var(--warn);
+  border-color: #e2cfa8;
+  background: var(--warn-soft);
 }
 
 .ev-note {
-  margin-top: 20px;
+  margin-top: 12px;
   font-size: 12.5px;
   line-height: 1.8;
   color: var(--ink-2);
 }
 
-.ev-more {
-  display: inline-block;
-  margin-top: 14px;
-  font-size: 12.5px;
-  color: var(--signal);
-  border-bottom: 1px solid var(--signal);
-  padding-bottom: 1px;
-  transition: opacity 0.16s var(--ease);
+/* ---------- 新能力入口 ---------- */
+.discover {
+  padding-top: 2px;
 }
 
-.ev-more:hover {
-  opacity: 0.75;
+.discover-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
 }
 
-/* ---------- ② 动作 ---------- */
-.todo {
-  padding: 24px 26px 20px 26px;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--signal);
+.discover-head .kicker {
+  margin-bottom: 4px;
 }
 
-.todo-title {
+.discover-title {
   font-family: var(--font-serif);
-  font-size: 19px;
-  line-height: 1.45;
+  font-size: 17px;
   font-weight: 700;
   color: var(--ink);
 }
 
-.todo-detail {
-  margin-top: 9px;
-  font-size: 13.5px;
-  line-height: 1.8;
+/* 一列 760 之后，四张卡挤成 182px 就废了，改成 2×2 */
+.discover-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.discover-card {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  transition: border-color 0.16s var(--ease), transform 0.16s var(--ease);
+}
+
+.discover-card:hover {
+  border-color: var(--signal);
+  transform: translateY(-1px);
+}
+
+.discover-index {
+  color: var(--signal);
+  font-size: 11px;
+  padding-top: 2px;
+}
+
+.discover-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.discover-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.discover-desc {
+  min-height: 42px;
+  font-size: 11.5px;
+  line-height: 1.65;
   color: var(--sub);
 }
 
-.todo-foot {
-  margin-top: 16px;
-  display: flex;
-  align-items: center;
-  gap: 22px;
+.discover-meta,
+.discover-sample {
+  color: var(--signal);
+  font-size: 11.5px;
 }
 
-.todo-rest {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.discover-meta {
+  margin-top: auto;
 }
 
-.todo-rest li {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+.discover-sample {
+  color: var(--muted);
+  font-size: 10.5px;
 }
 
+/* ---------- ② 动作 ---------- */
 .rest-title {
   font-size: 13px;
   color: var(--ink);
@@ -717,14 +967,12 @@ function open(id: string | undefined): void {
 .ledger-link {
   font-size: 12.5px;
   color: var(--signal);
-  border-bottom: 1px solid var(--signal);
-  padding-bottom: 1px;
   white-space: nowrap;
   transition: opacity 0.16s var(--ease);
 }
 
 .ledger-link:hover {
-  opacity: 0.75;
+  opacity: 0.65;
 }
 
 /* ---------- ④ 作品 ---------- */
@@ -831,24 +1079,33 @@ function open(id: string | undefined): void {
 
 /* ---------- 自适应 ---------- */
 @media (max-width: 900px) {
-  .head {
+  .band-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 26px;
   }
 
-  .evidence {
-    padding-top: 0;
+  .ev {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
   }
 
-  .compare {
-    width: 100%;
-    min-width: 0;
+  .ev:last-child {
+    border-bottom: none;
   }
 
   .ledger {
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
+  }
+}
+
+@media (max-width: 680px) {
+  .discover-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cmp-v {
+    font-size: 26px;
   }
 }
 </style>
