@@ -130,16 +130,35 @@ export async function fetchDeepMetrics(win: BrowserWindow): Promise<Map<string, 
  * 这里在已登录页面上下文里主动翻页，请求参数与页面自己发的一致，
  * 抓到的每一页都伪装成一次采集（HarvestCapture），直接进归一化管道。
  */
-export async function fetchAllWorkList(win: BrowserWindow): Promise<HarvestCapture[]> {
+export async function fetchAllWorkList(win: BrowserWindow, templateUrl?: string): Promise<HarvestCapture[]> {
   const out: HarvestCapture[] = []
   if (win.isDestroyed()) return out
 
+  /**
+   * 翻页请求要以页面自己发过的那条 work_list 为模板。
+   * 页面请求带 16 个参数（screen_width、browser_language、timezone_name、
+   * browser_version 等一整组浏览器指纹），若自己拼一个只有 6 个参数的 URL，
+   * 同一账号同一接口前后参数不一致，是能被规则直接挑出来的机械特征。
+   * 这里只覆盖游标与条数，其余原样保留。
+   */
+  const template = templateUrl ?? ''
+
   const script = `(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const template = ${JSON.stringify(template)};
+    const fallback = '/janus/douyin/creator/pc/work_list?status=0&count=12&max_cursor=0&scene=star_atlas&device_platform=android&aid=1128';
     const pages = [];
     let cursor = 0;
     for (let i = 0; i < 24; i += 1) {
-      const url = '/janus/douyin/creator/pc/work_list?status=0&count=12&max_cursor=' + cursor + '&scene=star_atlas&device_platform=android&aid=1128';
+      let url;
+      if (template) {
+        const u = new URL(template);
+        u.searchParams.set('max_cursor', String(cursor));
+        u.searchParams.set('count', '12');
+        url = u.pathname + '?' + u.searchParams.toString();
+      } else {
+        url = fallback.replace('max_cursor=0', 'max_cursor=' + cursor);
+      }
       try {
         const r = await fetch(url, { credentials: 'include' });
         if (r.status !== 200) break;
@@ -151,7 +170,8 @@ export async function fetchAllWorkList(win: BrowserWindow): Promise<HarvestCaptu
         const next = Number(j.max_cursor || 0);
         if (!next || next === cursor) break;
         cursor = next;
-        await sleep(250);
+        // 间隔抖动：固定 250ms 的节奏本身就是一种可统计的特征
+        await sleep(180 + Math.floor(Math.random() * 320));
       } catch (e) { break; }
     }
     return JSON.stringify({ ok: true, pages });

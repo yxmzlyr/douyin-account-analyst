@@ -132,7 +132,9 @@ export async function runSync(profile: Profile, onStage?: (stage: string, detail
     // work_list 一次只给一页（12 条），has_more=true 时还有后续——不翻页就只认得"最近 12 条"
     if (latest.videos.length) {
       onStage?.('parse', '翻页抓取全部作品')
-      const more = await fetchAllWorkList(win)
+      // 用页面自己发过的那条 work_list 当模板，保留它带的指纹参数，只改游标
+      const template = harvester.captures.find((c) => c.url.includes('/work_list'))?.url
+      const more = await fetchAllWorkList(win, template)
       if (more.length) {
         harvester.captures.push(...more)
         latest = normalizeCaptures(harvester.captures, fieldMap)

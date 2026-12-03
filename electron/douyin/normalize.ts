@@ -129,7 +129,22 @@ function tagsOf(obj: Obj): string[] {
 }
 
 function coverOf(obj: Obj): string {
-  const candidates = [obj.cover, obj.cover_url, obj.origin_cover, obj.dynamic_cover]
+  // work_list 里的封面不在条目顶层，而是嵌在 video 子对象里：
+  //   item.video.cover.url_list[0]
+  // 顶层那批字段（cover / origin_cover / horizontal_cover）是其他接口的形状，
+  // 两处都试一次，哪个有值用哪个。
+  const nested = isObj(obj.video) ? (obj.video as Obj) : null
+  const candidates = [
+    obj.cover,
+    obj.cover_url,
+    obj.origin_cover,
+    obj.dynamic_cover,
+    obj.horizontal_cover,
+    nested?.cover,
+    nested?.origin_cover,
+    nested?.dynamic_cover,
+    nested?.cover_medium
+  ]
   for (const c of candidates) {
     if (typeof c === 'string' && c.startsWith('http')) return c
     if (isObj(c)) {
