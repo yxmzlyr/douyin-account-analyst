@@ -177,7 +177,7 @@ function opacityOf(count: number): number {
 }
 
 .word {
-  color: var(--accent-ink);
+  color: var(--on-accent-soft);
   line-height: 1.3;
   display: inline-flex;
   align-items: baseline;

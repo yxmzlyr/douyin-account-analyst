@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from './components/Icon.vue'
 import { api } from './api'
@@ -8,6 +8,10 @@ import { addProfile, appState, bootstrap, login, refresh, refreshMeta, runSync, 
 const route = useRoute()
 const router = useRouter()
 
+/**
+ * 导航只有这一份。浅色概览用横向排列，深色复盘台用窄栏纵向排列，
+ * 顺序、名称、图标完全一致——换页面不该让用户重新找位置。
+ */
 const NAV = [
   { path: '/', label: '概览', icon: 'dashboard' },
   { path: '/videos', label: '作品', icon: 'video' },
@@ -20,11 +24,13 @@ const NAV = [
   { path: '/settings', label: '设置', icon: 'sliders' }
 ]
 
+const isDemo = computed(() => appState.bundle?.isDemo ?? false)
+
+/** 全站统一深色工作台；作品页是三栏固定布局，其余页面按文档流滚动 */
+const isDark = computed(() => true)
+const isDesk = computed(() => route.name === 'videos')
 const title = computed(() => (route.meta.title as string) ?? '概览')
 const desc = computed(() => (route.meta.desc as string) ?? '')
-const account = computed(() => appState.bundle?.account ?? null)
-const isDemo = computed(() => appState.bundle?.isDemo ?? false)
-const version = computed(() => appState.meta?.version ?? '0.1.0')
 
 const update = ref<{ status: string; message: string; percent?: number } | null>(null)
 const menuOpen = ref(false)
@@ -60,8 +66,7 @@ const showUpdate = computed(() => {
 function fmtTime(ts: number | undefined): string {
   if (!ts) return '尚未同步'
   const d = new Date(ts)
-  const now = Date.now()
-  const diff = now - ts
+  const diff = Date.now() - ts
   if (diff < 60_000) return '刚刚同步'
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前同步`
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前同步`
@@ -86,6 +91,13 @@ async function doUpdateCheck(): Promise<void> {
   setTimeout(() => (appState.toast = ''), 2800)
 }
 
+/** 主题写在 <html> 上，token 层统一覆盖，组件代码不感知明暗 */
+function applyTheme(): void {
+  document.documentElement.dataset.theme = isDark.value ? 'dark' : 'light'
+}
+
+watch(isDark, applyTheme, { immediate: true })
+
 onMounted(async () => {
   api.onNav?.((path) => router.push(path))
   api.onAppChanged?.(async () => {
@@ -106,48 +118,43 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="shell">
+  <div class="app" data-layout="desk">
+    <!-- 窄导航栏：全站一致，顺序与名称不随页面变化 -->
     <aside class="rail">
-      <div class="brand" title="账号分析工作台">
-        <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <rect x="2.5" y="18" width="5" height="11" rx="1.2" fill="#b5342a" opacity="0.32" />
-          <rect x="10" y="12" width="5" height="17" rx="1.2" fill="#b5342a" opacity="0.58" />
-          <rect x="17.5" y="6" width="5" height="23" rx="1.2" fill="#b5342a" />
-          <circle cx="26" cy="9" r="3.2" stroke="#1c1b19" stroke-width="1.4" />
+      <RouterLink to="/" class="rail-brand" title="账号分析工作台">
+        <svg width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect width="32" height="32" rx="6" fill="var(--surface-3)" />
+          <path d="M5.4 5.9h21.2L18.1 17.9v3.2h-4.2v-3.2L5.4 5.9Z" fill="var(--ink)" />
+          <rect x="13.9" y="21.1" width="4.2" height="5.4" rx="1.4" fill="var(--accent)" />
         </svg>
-        <span class="brand-text">账号分析</span>
-      </div>
-
-      <nav class="nav">
+      </RouterLink>
+      <nav class="rail-nav" aria-label="主导航">
         <RouterLink
           v-for="item in NAV"
           :key="item.path"
           :to="item.path"
-          class="nav-item"
-          :class="{ active: route.path === item.path }"
+          class="rail-item"
+          :class="{ active: item.path === '/' ? route.path === '/' : route.path.startsWith(item.path) }"
+          :title="item.label"
         >
-          <Icon :name="item.icon" :size="18" />
+          <Icon :name="item.icon" :size="17" />
           <span>{{ item.label }}</span>
-          <span v-if="item.path === '/videos'" class="nav-new">分析</span>
-          <span v-if="item.path === '/weight'" class="nav-new">预期</span>
-          <span v-if="item.path === '/knowledge'" class="nav-new">规律</span>
         </RouterLink>
       </nav>
-
       <div class="rail-foot">
-        <span class="t-tiny">v{{ version }}</span>
+        <span class="rail-avatar" :title="currentProfile?.name ?? '未连接账号'">{{ initial(currentProfile?.name) }}</span>
       </div>
     </aside>
 
     <div class="main">
-      <header class="topbar" :class="{ 'topbar-page': route.path === '/' }">
-        <div class="col grow" :class="{ 'head-gone': route.path === '/' }">
-          <h1 class="t-title">{{ title }}</h1>
-          <p class="t-sub">{{ desc }}</p>
+      <!-- 状态栏：每页都显示当前页名，右侧是账号、同步时间与同步按钮 -->
+      <header class="deskbar">
+        <div class="desk-crumb">
+          <span class="crumb-page">{{ title }}</span>
+          <span v-if="desc" class="crumb-desc">{{ desc }}</span>
         </div>
-        <div class="row gap-3">
-          <RouterLink v-if="isDemo" to="/connect" class="tag tag-warn demo-chip" title="连接账号后自动切换为真实数据">
-            <Icon name="info" :size="12" />
+        <div class="desk-actions">
+          <RouterLink v-if="isDemo" to="/connect" class="demo-chip" title="连接账号后自动切换为真实数据">
             演示数据
           </RouterLink>
 
@@ -155,13 +162,13 @@ onMounted(async () => {
             <button class="account-pill" :class="{ busy: appState.switching || appState.adding }" @click.stop="menuOpen = !menuOpen">
               <span class="pill-avatar">{{ initial(currentProfile?.name) }}</span>
               <span class="pill-name truncate">{{ currentProfile?.name ?? '未连接账号' }}</span>
-              <span class="pill-dot" :class="{ on: currentProfile?.loggedIn }" :title="currentProfile?.loggedIn ? '已登录' : '未登录'" />
+              <span class="pill-dot" :class="{ on: currentProfile?.loggedIn }" />
               <Icon name="chevron" :size="12" class="pill-chev" />
             </button>
 
             <Transition name="menu">
               <div v-if="menuOpen" class="account-menu" @click.stop>
-                <p class="menu-title t-tiny">切换账号</p>
+                <p class="menu-title">切换账号</p>
                 <button
                   v-for="p in profiles"
                   :key="p.id"
@@ -186,9 +193,10 @@ onMounted(async () => {
               </div>
             </Transition>
           </div>
-          <span class="t-tiny sync-time">{{ fmtTime(lastSync) }}</span>
-          <button class="btn btn-primary" :disabled="appState.syncing" @click="doSync">
-            <Icon name="sync" :size="15" :class="{ spin: appState.syncing }" />
+
+          <span class="sync-time">{{ fmtTime(lastSync) }}</span>
+          <button class="btn btn-sm" :disabled="appState.syncing" @click="doSync">
+            <Icon name="sync" :size="13" :class="{ spin: appState.syncing }" />
             {{ appState.syncing ? '同步中' : '同步数据' }}
           </button>
         </div>
@@ -206,26 +214,22 @@ onMounted(async () => {
         <button v-else-if="update.status !== 'checking'" class="btn btn-sm btn-ghost" @click="doUpdateCheck">检查更新</button>
       </div>
 
-      <main class="content scroll">
-        <div class="page">
-          <div v-if="appState.loading" class="loading">
-            <div class="skeleton" style="height: 118px; border-radius: 16px" />
-            <div class="grid-load">
-              <div class="skeleton" style="height: 220px; border-radius: 16px" />
-              <div class="skeleton" style="height: 220px; border-radius: 16px" />
-            </div>
-          </div>
-          <div v-else-if="appState.error" class="fatal">
-            <p class="t-section">数据读取失败</p>
-            <p class="t-sub">{{ appState.error }}</p>
-            <p class="t-tiny">可尝试重启软件；若仍失败，请查看日志：{{ appState.meta?.logPath }}</p>
-          </div>
-          <RouterView v-else v-slot="{ Component }">
-            <Transition name="page" mode="out-in">
-              <component :is="Component" />
-            </Transition>
-          </RouterView>
+      <main class="content" :class="isDesk ? 'content-fixed' : 'content-flow'">
+        <div v-if="appState.loading" class="loading">
+          <div class="skeleton" style="height: 96px; border-radius: 8px" />
+          <div class="skeleton" style="height: 220px; border-radius: 8px" />
         </div>
+        <div v-else-if="appState.error" class="fatal">
+          <p class="t-section">数据读取失败</p>
+          <p class="t-sub">{{ appState.error }}</p>
+          <p class="t-tiny">可尝试重启软件；若仍失败，请查看日志：{{ appState.meta?.logPath }}</p>
+          <button class="btn btn-sm" style="margin-top: 12px" @click="refresh()">重新读取</button>
+        </div>
+        <RouterView v-else v-slot="{ Component }">
+          <Transition name="page" mode="out-in">
+            <component :is="Component" />
+          </Transition>
+        </RouterView>
       </main>
     </div>
 
@@ -238,101 +242,19 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.shell {
+.app {
+  min-height: 100vh;
   display: flex;
+  flex-direction: column;
+}
+
+/* 复盘台：整窗固定，滚动交给左右两栏自己 */
+.app[data-layout='desk'] {
+  flex-direction: row;
   height: 100vh;
   overflow: hidden;
 }
 
-/* ---------- 左侧导航 ---------- */
-/* 导航是"目录"不是"侧边栏"：无底色、无高亮块，当前页只留一条红线 */
-.rail {
-  width: 92px;
-  flex: none;
-  background: transparent;
-  border-right: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 20px 10px 14px;
-}
-
-.brand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding-bottom: 16px;
-}
-
-.brand-text {
-  font-family: var(--font-serif);
-  font-size: 11px;
-  color: var(--sub);
-  letter-spacing: 0.16em;
-}
-
-.nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  margin-top: 4px;
-}
-
-.nav-item {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 10px 0 9px;
-  border-radius: 0;
-  color: var(--muted);
-  font-size: 11.5px;
-  transition: color 0.16s var(--ease);
-}
-
-.nav-item:hover {
-  background: transparent;
-  color: var(--ink-2);
-}
-
-.nav-item.active {
-  background: transparent;
-  color: var(--ink);
-}
-
-.nav-new {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  padding: 1px 3px;
-  border-radius: 3px;
-  color: var(--signal);
-  background: var(--signal-soft);
-  font-size: 8px;
-  line-height: 1.2;
-}
-
-.nav-item.active::before {
-  content: '';
-  position: absolute;
-  left: -10px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 2px;
-  height: 15px;
-  border-radius: 0 2px 2px 0;
-  background: var(--signal);
-}
-
-.rail-foot {
-  margin-top: auto;
-  padding-top: 12px;
-}
-
-/* ---------- 主区 ---------- */
 .main {
   flex: 1;
   min-width: 0;
@@ -340,40 +262,197 @@ onMounted(async () => {
   flex-direction: column;
 }
 
-.topbar {
+/* ---------- 深色：窄导航栏 ---------- */
+.rail {
+  width: 72px;
+  flex: none;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0 14px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+
+.rail-brand {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 14px;
+}
+
+.rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.rail-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 0 7px;
+  font-size: 10.5px;
+  color: var(--muted);
+  transition: color 0.16s var(--ease), background 0.16s var(--ease);
+}
+
+.rail-item:hover {
+  color: var(--ink-2);
+  background: var(--surface-2);
+}
+
+.rail-item.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.rail-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: var(--accent);
+}
+
+.rail-foot {
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+.rail-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 11px;
+  color: var(--ink-2);
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+}
+
+/* ---------- 深色：顶部状态栏 ---------- */
+.deskbar {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding: 24px 32px 16px;
+  gap: 16px;
+  height: 44px;
+  padding: 0 16px;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.desk-crumb {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.crumb-page {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.crumb-desc {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.desk-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.desk-account {
+  font-size: 12px;
+  color: var(--sub);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 内容区 ---------- */
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.content-flow {
+  display: block;
+  overflow-y: auto;
+  padding: 20px 24px 56px;
+}
+
+.content-flow > * {
+  max-width: 1180px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.content-fixed {
+  overflow: hidden;
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 0;
+}
+
+.fatal {
+  padding: 24px 0;
+}
+
+.sync-strip,
+.update-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 32px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+  color: var(--on-accent-soft);
   flex: none;
 }
 
-/* 概览页顶栏：与内容左右边缘对齐，标题让位给 34px 判断句 */
-.topbar-page {
-  width: 100%;
-  max-width: 1260px;
-  margin: 0 auto;
-  padding: 18px 32px 10px;
-  justify-content: flex-end;
+.update-strip.error {
+  background: var(--bad-soft);
+  color: var(--bad);
 }
 
-.head-gone {
-  display: none;
+.sync-strip .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
 }
 
-.sync-time {
-  min-width: 76px;
-  text-align: right;
-}
-
-.demo-chip {
-  cursor: pointer;
-  transition: background 0.18s var(--ease);
-}
-
-.demo-chip:hover {
-  background: var(--warn-soft);
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
 }
 
 /* ---------- 账号切换 ---------- */
@@ -385,48 +464,40 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 32px;
-  padding: 0 10px 0 4px;
+  height: 30px;
+  padding: 0 9px 0 3px;
   border-radius: var(--radius);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   background: var(--surface);
-  max-width: 190px;
-  transition: border-color 0.18s var(--ease), background 0.18s var(--ease);
+  max-width: 180px;
+  transition: border-color 0.18s var(--ease);
 }
 
 .account-pill:hover {
-  border-color: var(--ink-2);
-  background: var(--surface);
-}
-
-.account-pill.busy {
-  opacity: 0.7;
+  border-color: var(--line-strong);
 }
 
 .pill-avatar {
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  background: var(--ink);
-  color: #fdfcfa;
-  font-size: 11.5px;
   display: grid;
   place-items: center;
-  flex: none;
+  width: 23px;
+  height: 23px;
+  border-radius: var(--radius-sm);
+  font-size: 10.5px;
+  color: var(--ink-2);
+  background: var(--surface-3);
 }
 
 .pill-name {
   font-size: 12.5px;
   color: var(--ink);
-  max-width: 92px;
 }
 
 .pill-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background: var(--line-strong);
-  flex: none;
+  background: var(--muted);
 }
 
 .pill-dot.on {
@@ -435,61 +506,58 @@ onMounted(async () => {
 
 .pill-chev {
   color: var(--muted);
-  flex: none;
+  transform: rotate(90deg);
 }
 
 .account-menu {
   position: absolute;
+  top: 38px;
   right: 0;
-  top: calc(100% + 8px);
-  width: 268px;
-  padding: 8px;
+  width: 262px;
+  padding: 6px;
   background: var(--surface);
-  border-radius: var(--radius-lg);
   border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-3);
   z-index: 40;
 }
 
 .menu-title {
-  padding: 4px 8px 6px;
-  letter-spacing: 0.06em;
+  padding: 6px 8px 8px;
+  font-size: 11.5px;
+  color: var(--muted);
 }
 
 .menu-item {
-  width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 8px;
   border-radius: var(--radius-sm);
   text-align: left;
   transition: background 0.16s var(--ease);
 }
 
 .menu-item:hover {
-  background: var(--surface-2);
-}
-
-.menu-item.active {
   background: var(--surface-3);
 }
 
 .menu-avatar {
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-sm);
-  background: var(--ink);
-  color: #fdfcfa;
-  font-size: 13px;
   display: grid;
   place-items: center;
+  width: 26px;
+  height: 26px;
   flex: none;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  background: var(--accent-soft);
+  color: var(--on-accent-soft);
 }
 
 .menu-avatar.off {
-  background: var(--surface-4);
-  color: var(--sub);
+  background: var(--surface-3);
+  color: var(--muted);
 }
 
 .menu-check {
@@ -499,16 +567,16 @@ onMounted(async () => {
 .menu-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   padding: 8px 4px 2px;
-  margin-top: 4px;
   border-top: 1px solid var(--line);
+  margin-top: 4px;
 }
 
+/* ---------- 过渡与反馈 ---------- */
 .menu-enter-active,
 .menu-leave-active {
-  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+  transition: opacity 0.14s var(--ease), transform 0.14s var(--ease);
 }
 
 .menu-enter-from,
@@ -517,99 +585,18 @@ onMounted(async () => {
   transform: translateY(-4px);
 }
 
-.sync-strip,
-.update-strip {
-  margin: 0 32px 8px;
-  padding: 8px 12px;
-  border-radius: var(--radius);
-  font-size: 12.5px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-
-.update-strip {
-  background: var(--surface-3);
-  color: var(--sub);
-}
-
-.update-strip.downloaded {
-  background: var(--good-soft);
-  color: var(--good);
-}
-
-.update-strip.error {
-  background: var(--bad-soft);
-  color: var(--bad);
-}
-
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 1; }
-}
-
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.content {
-  flex: 1;
-  padding: 4px 32px 36px;
-}
-
-.page {
-  max-width: 1260px;
-  margin: 0 auto;
-}
-
-.loading {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.grid-load {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: 16px;
-}
-
-.fatal {
-  padding: 60px 0;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .toast {
   position: fixed;
-  bottom: 28px;
   left: 50%;
+  bottom: 28px;
   transform: translateX(-50%);
-  background: rgba(28, 27, 25, 0.94);
-  color: #fdfcfa;
-  font-size: 13px;
   padding: 9px 16px;
   border-radius: var(--radius);
-  box-shadow: var(--shadow-3);
-  z-index: 60;
-  max-width: 520px;
-  text-align: center;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 12.5px;
+  z-index: 90;
+  box-shadow: var(--shadow-2);
 }
 
 .toast-enter-active,
@@ -620,19 +607,26 @@ onMounted(async () => {
 .toast-enter-from,
 .toast-leave-to {
   opacity: 0;
-  transform: translate(-50%, 8px);
+  transform: translate(-50%, 6px);
 }
 
-@media (max-width: 1200px) {
-  .topbar,
-  .content {
-    padding-left: 22px;
-    padding-right: 22px;
-  }
-  .sync-strip,
-  .update-strip {
-    margin-left: 22px;
-    margin-right: 22px;
+.page-enter-active,
+.page-leave-active {
+  transition: opacity 0.16s var(--ease);
+}
+
+.page-enter-from,
+.page-leave-to {
+  opacity: 0;
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 </style>

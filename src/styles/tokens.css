@@ -1,74 +1,126 @@
-:root {
-  /* ---------- 底色与表面 ----------
-     编辑台方向：不是冷白，是纸。三层暖灰靠明度差分级，不用阴影堆层级。 */
-  --bg: #f7f5f1;
-  --surface: #ffffff;
-  --surface-2: #fcfbf8;
-  --surface-3: #f1eee8;
-  --surface-4: #ebe7df;
+:root,
+[data-theme='light'] {
+  /* ---------- 表面 ----------
+     暖白，不是冷白。三层靠明度差分级，不用阴影堆层级。 */
+  --bg: #f6f4ef;
+  --surface: #fffefb;
+  --surface-2: #faf8f3;
+  --surface-3: #f0eee5;
+  --surface-4: #e7e4da;
 
-  /* ---------- 文字四级 ----------
-     墨色带一点暖，避开纯黑的屏幕感。 */
-  --ink: #1c1b19;
-  --ink-2: #44413b;
-  --sub: #6b6862;
-  --muted: #9c9890;
+  /* ---------- 文字 ----------
+     深灰，带一点暖，避开纯黑的屏幕感。 */
+  --ink: #21221e;
+  --ink-2: #4c4d46;
+  --sub: #6d6e66;
+  --muted: #96978e;
 
-  /* ---------- 分隔 ----------
-     纸上的线，比灰底上的线更浅、更暖。 */
-  --line: #e6e2d9;
-  --line-strong: #d8d3c8;
+  /* ---------- 分隔 ---------- */
+  --line: #e4e1d7;
+  --line-strong: #d0ccbf;
 
   /* ---------- 强调 ----------
-     accent 是"墨"：一般的强调、链接、选中态都用它，安静且有分量。
-     signal 是"红笔"：只圈真正该动手的那一处，全站不超过三处。 */
-  --accent: #1c1b19;
-  --accent-ink: #0f0e0d;
-  --accent-soft: #f1eee8;
+     accent 是灰绿：导航选中、按钮、链接都用它，安静但明确。
+     signal 是陶土红：只给"当前问题"和风险，全站不超过三处。 */
+  --accent: #5a7159;
+  --accent-ink: #3d503e;
+  --accent-soft: #edf1ea;
+  /* 柔色底上的文字：浅色是深绿，深色是暖金 */
+  --on-accent-soft: #3d503e;
 
-  --signal: #b5342a;
-  --signal-soft: #fbefed;
+  --signal: #a4503a;
+  --signal-soft: #f8eeea;
 
-  --good: #1f7a5c;
-  --good-mid: #6ba894;
-  --good-soft: #eaf4ef;
-  --warn: #96631a;
-  --warn-soft: #fbf2e4;
-  --bad: #a32b22;
-  --bad-soft: #fbebea;
+  --good: #47694f;
+  --good-mid: #7a9a7f;
+  --good-soft: #edf3ee;
+  --warn: #8a6a2f;
+  --warn-soft: #f8f2e4;
+  --bad: #9c4535;
+  --bad-soft: #f9ece8;
 
-  --gold: #8a6535;
+  --gold: #8a6a35;
 
   /* ---------- 圆角 ----------
-     纸感偏方：最大只到 10px，不用 16/22 那种"软卡片"。 */
+     6 / 8 为主，不用软卡片那种 16+ */
   --radius-sm: 4px;
-  --radius: 7px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
 
   /* ---------- 阴影 ----------
-     只留一层几乎看不见的浮起，用来区分叠在纸上的白块。 */
-  --shadow-1: 0 1px 2px rgba(28, 27, 25, 0.04);
-  --shadow-2: 0 1px 3px rgba(28, 27, 25, 0.06), 0 8px 20px -16px rgba(28, 27, 25, 0.18);
-  --shadow-3: 0 2px 6px rgba(28, 27, 25, 0.07), 0 20px 44px -28px rgba(28, 27, 25, 0.24);
+     只留一层几乎看不见的浮起；能不用就不用。 */
+  --shadow-1: 0 1px 2px rgba(33, 34, 30, 0.04);
+  --shadow-2: 0 2px 6px rgba(33, 34, 30, 0.06);
+  --shadow-3: 0 10px 24px -18px rgba(33, 34, 30, 0.28);
 
   /* ---------- 间距 ----------
-     六档，不再有 6/10/14 这类夹缝值。 */
+     8px 体系，四的倍数，只保留七档。 */
   --gap-1: 4px;
   --gap-2: 8px;
   --gap-3: 12px;
-  --gap-4: 20px;
-  --gap-5: 32px;
-  --gap-6: 52px;
-  --gap-7: 80px;
+  --gap-4: 16px;
+  --gap-5: 24px;
+  --gap-6: 32px;
+  --gap-7: 48px;
 
+  --scroll-thumb: #d6d2c5;
+  --scroll-thumb-hover: #c2bdae;
+  --selection: #e3eadf;
+}
+
+/* ---------- 深色：复盘工作台 ----------
+   炭灰底、略浅的面板、柔白正文；暖金只用于选中与关键操作。 */
+[data-theme='dark'] {
+  --bg: #17181a;
+  --surface: #1e1f22;
+  --surface-2: #232529;
+  --surface-3: #2a2c30;
+  --surface-4: #33363a;
+
+  --ink: #ebe8e1;
+  --ink-2: #c6c3bb;
+  --sub: #a5a29a;
+  --muted: #8f8e87;
+
+  --line: #2e3135;
+  --line-strong: #3d4146;
+
+  --accent: #c9a96c;
+  --accent-ink: #1b1a17;
+  --accent-soft: rgba(201, 169, 108, 0.14);
+  --on-accent-soft: #d9c096;
+
+  --signal: #cf8f78;
+  --signal-soft: rgba(207, 143, 120, 0.14);
+
+  --good: #8fac93;
+  --good-mid: #6f8f73;
+  --good-soft: rgba(143, 172, 147, 0.14);
+  --warn: #c9a96c;
+  --warn-soft: rgba(201, 169, 108, 0.14);
+  --bad: #cf8a76;
+  --bad-soft: rgba(207, 138, 118, 0.14);
+
+  --gold: #c9a96c;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-2: 0 2px 8px rgba(0, 0, 0, 0.28);
+  --shadow-3: 0 12px 28px -20px rgba(0, 0, 0, 0.6);
+
+  --scroll-thumb: #3b3e42;
+  --scroll-thumb-hover: #4a4e53;
+  --selection: #3a3a30;
+}
+
+:root {
   /* ---------- 字体 ----------
-     正文与表格用无衬线（要扫得快），标题与数字用衬线（要读得像话）。 */
-  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "HarmonyOS Sans SC", "Helvetica Neue", Arial,
-    "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
-  --font-serif: Georgia, "Times New Roman", "Songti SC", "SimSun", "Noto Serif SC", serif;
-  --font-num: "Segoe UI", "Roboto Mono", "SF Mono", ui-monospace, monospace;
-  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, "SF Mono", monospace;
+     全站系统无衬线（中文用系统黑体），标题不再用衬线。
+     --font-serif 保留为同一族，避免旧组件引用到衬线字体。 */
+  --font: 'Microsoft YaHei UI', 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC', 'Segoe UI', sans-serif;
+  --font-serif: var(--font);
+  --font-num: 'Cascadia Mono', 'SF Mono', Consolas, ui-monospace, monospace;
+  --font-mono: 'Cascadia Mono', 'SF Mono', Consolas, ui-monospace, monospace;
 
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }

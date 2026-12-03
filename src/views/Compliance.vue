@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { Severity } from '@shared/types'
-import { appState, notify } from '../composables/useApp'
+import type { RiskGate, Severity, TrackId } from '@shared/types'
+import { TRACK_LIST } from '@shared/rules/profiles'
+import { appState, notify, refresh, refreshMeta } from '../composables/useApp'
 import { api } from '../api'
 import { SEVERITY_TAG } from '../utils/format'
 import {
@@ -22,11 +23,43 @@ import { judgeExpertise } from '@shared/core/expertise'
 
 const report = computed(() => appState.bundle?.compliance ?? null)
 const tier = ref<'all' | Severity>('all')
+/** 闸门筛选：必须改 / 影响推流。与严重度并存，不是替换 */
+const gate = ref<'all' | RiskGate>('all')
 
-const filtered = computed(() => {
-  const list = report.value?.findings ?? []
-  return tier.value === 'all' ? list : list.filter((f) => f.severity === tier.value)
-})
+const track = computed<TrackId>(() => appState.meta?.settings.track ?? 'general')
+const trackLabel = computed(() => TRACK_LIST.find((t) => t.id === track.value)?.label ?? '通用版')
+
+async function switchTrack(id: TrackId): Promise<void> {
+  if (id === track.value) return
+  await api.saveSettings({ track: id })
+  await refresh()
+  await refreshMeta()
+  // 赛道换了，之前那次自测是用旧词表跑的，直接重跑，避免结果对不上
+  if (checked.value && text.value.trim()) await checkText()
+}
+
+function passGate(f: { gate: RiskGate; severity: Severity }, g: 'all' | RiskGate, t: 'all' | Severity): boolean {
+  if (g !== 'all' && f.gate !== g) return false
+  if (t !== 'all' && f.severity !== t) return false
+  return true
+}
+
+/** 词表命中：有违禁词 */
+const wordFindings = computed(() =>
+  (report.value?.findings ?? []).filter((f) => f.layer !== 'semantic' && passGate(f, gate.value, tier.value))
+)
+/** 语义命中：没有违禁词，但句子结构有问题 */
+const semanticFindings = computed(() =>
+  (report.value?.findings ?? []).filter((f) => f.layer === 'semantic' && passGate(f, gate.value, tier.value))
+)
+
+const textWord = computed(() => textFindings.value.filter((f) => f.layer !== 'semantic'))
+const textSemantic = computed(() => textFindings.value.filter((f) => f.layer === 'semantic'))
+
+/** 两块各自限制显示条数，避免一屏几百条把页面拉成瀑布 */
+const shown = ref(6)
+const wordShown = computed(() => wordFindings.value.slice(0, shown.value))
+const semShown = computed(() => semanticFindings.value.slice(0, shown.value))
 
 const aiReady = computed(() => Boolean(appState.meta?.settings.ai.enabled && appState.meta?.settings.ai.hasKey))
 
@@ -97,7 +130,43 @@ const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpe
                 <span class="t-tiny">提示</span>
               </div>
             </div>
-            <p class="t-tiny note">高风险项会直接压制推荐。优先改“导流、绝对化、医疗功效”三类。</p>
+
+            <!-- 两个维度并存：严重度说明"有多严重"，闸门说明"能不能发" -->
+            <div class="gates">
+              <div class="gate">
+                <div class="gate-line">
+                  <span class="gate-dot gate-must" />
+                  <span class="gate-name">必须改</span>
+                  <span class="num gate-num">{{ report.mustCount }}</span>
+                </div>
+                <p class="gate-hint">发了可能被处罚，改完再发</p>
+              </div>
+              <div class="gate">
+                <div class="gate-line">
+                  <span class="gate-dot gate-reach" />
+                  <span class="gate-name">影响推流</span>
+                  <span class="num gate-num">{{ report.reachCount }}</span>
+                </div>
+                <p class="gate-hint">能发，但会被压低推荐</p>
+              </div>
+            </div>
+
+            <div class="track-line">
+              <span class="t-tiny">语义词表</span>
+              <div class="seg seg-sm">
+                <button
+                  v-for="t in TRACK_LIST"
+                  :key="t.id"
+                  class="seg-btn"
+                  :class="{ on: track === t.id }"
+                  :title="t.desc"
+                  @click="switchTrack(t.id)"
+                >
+                  {{ t.label }}
+                </button>
+              </div>
+            </div>
+            <p class="t-tiny track-hint">换赛道只影响「语义组合」那一层，词表规则不变。</p>
             <p class="t-tiny note">
               这个分数只说明文案没触发规则库，<b>不能解释播放量</b>。播放低多半是看的人本来就少——到「诊断」看这条的判断依据。
             </p>
@@ -142,15 +211,56 @@ const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpe
         </div>
 
         <div v-if="checked" class="text-results">
-          <p v-if="!textFindings.length" class="ok-line"><Icon name="check" :size="14" /> 未命中规则库，不等于平台不会判定。可以发布，但看 24 小时数据：推荐占比、2 秒跳出才是判决书。</p>
-          <div v-for="(f, i) in textFindings" :key="i" class="finding">
-            <div class="row-between">
-              <span class="t-sub">{{ f.ruleName }}<span v-if="f.evasion" class="tag tag-bad evasion">规避写法</span></span>
-              <span class="tag" :class="SEVERITY_TAG[f.severity]">{{ SEV_TEXT[f.severity] }}</span>
+          <p v-if="!textFindings.length" class="ok-line"><Icon name="check" :size="14" /> 词表和语义两层都没命中。可以发布，但看 24 小时数据：推荐占比、2 秒跳出才是判决书。</p>
+
+          <!-- 第一块：词表命中 -->
+          <div v-if="textWord.length" class="result-block">
+            <p class="result-head">
+              <span class="result-name">词表命中</span>
+              <span class="num result-count">{{ textWord.length }}</span>
+              <span class="t-tiny">写出来的敏感词，机器一眼能扫到</span>
+            </p>
+            <div v-for="(f, i) in textWord" :key="'w' + i" class="finding">
+              <div class="row-between">
+                <span class="t-sub">{{ f.ruleName }}<span v-if="f.evasion" class="tag tag-bad evasion">规避写法</span></span>
+                <span class="row gap-2">
+                  <span class="tag" :class="f.gate === 'must' ? 'tag-bad' : 'tag-warn'">
+                    {{ f.gate === 'must' ? '必须改' : '影响推流' }}
+                  </span>
+                  <span class="tag" :class="SEVERITY_TAG[f.severity]">{{ SEV_TEXT[f.severity] }}</span>
+                </span>
+              </div>
+              <p class="excerpt">“{{ f.excerpt }}”</p>
+              <p class="t-tiny basis">{{ f.basis }}</p>
+              <p class="t-tiny rewrite">{{ f.rewrite }}</p>
             </div>
-            <p class="excerpt">“{{ f.excerpt }}”</p>
-            <p class="t-tiny basis">{{ f.basis }}</p>
-            <p class="t-tiny rewrite">{{ f.rewrite }}</p>
+          </div>
+
+          <!-- 第二块：语义命中（没有违禁词也会出现在这里） -->
+          <div v-if="textSemantic.length" class="result-block">
+            <p class="result-head">
+              <span class="result-name">语义命中</span>
+              <span class="num result-count">{{ textSemantic.length }}</span>
+              <span class="t-tiny">一个违禁词都没有，但句式构成了承诺 / 暗示 / 引导</span>
+            </p>
+            <div v-for="(f, i) in textSemantic" :key="'s' + i" class="finding">
+              <div class="row-between">
+                <span class="t-sub">{{ f.ruleName }}</span>
+                <span class="row gap-2">
+                  <span class="tag" :class="f.gate === 'must' ? 'tag-bad' : 'tag-warn'">
+                    {{ f.gate === 'must' ? '必须改' : '影响推流' }}
+                  </span>
+                  <span class="tag" :class="SEVERITY_TAG[f.severity]">{{ SEV_TEXT[f.severity] }}</span>
+                </span>
+              </div>
+              <p class="excerpt">“{{ f.excerpt }}”</p>
+              <div v-if="f.evidence?.length" class="evidence">
+                <span class="t-tiny evidence-label">判定成分</span>
+                <span v-for="(e, k) in f.evidence" :key="k" class="chip">{{ e }}</span>
+              </div>
+              <p class="t-tiny basis">{{ f.explain }}</p>
+              <p class="t-tiny rewrite">{{ f.rewrite }}</p>
+            </div>
           </div>
 
           <div v-if="textBoundaries.length" class="bounds">
@@ -168,59 +278,117 @@ const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpe
       </Panel>
     </div>
 
-    <Panel
-      title="03 · 历史作品命中"
-      :desc="`共 ${report.findings.length} 处 · 内容层 ${report.activeRuleCount}/${report.ruleCount} 条规则生效`"
-    >
-      <template #actions>
-        <div class="seg">
-          <button class="seg-btn" :class="{ on: tier === 'all' }" @click="tier = 'all'">全部</button>
-          <button class="seg-btn" :class="{ on: tier === 'high' }" @click="tier = 'high'">高风险</button>
-          <button class="seg-btn" :class="{ on: tier === 'mid' }" @click="tier = 'mid'">中风险</button>
-          <button class="seg-btn" :class="{ on: tier === 'low' }" @click="tier = 'low'">提示</button>
+    <!-- 两块分开：词表查"写了什么"，语义查"怎么组织的" -->
+    <section class="hist">
+      <div class="hist-bar">
+        <div class="hist-lead">
+          <p class="kicker">03 · 历史作品命中</p>
+          <p class="hist-sub">
+            共 {{ report.findings.length }} 处，其中
+            <b class="num">{{ report.semanticCount }}</b> 处是语义判定（文案里没有违禁词）
+          </p>
         </div>
-        <button class="btn btn-sm" :disabled="deepLoading || !aiReady" @click="runDeep">
-          <Icon name="spark" :size="14" />
-          {{ deepLoading ? '语义检测中…' : '语义深检' }}
-        </button>
-      </template>
-
-      <div v-if="!aiReady" class="ai-hint">
-        <Icon name="info" :size="14" />
-        语义深检需要大模型 Key。它抓的是规则词表抓不到的东西：暗示性承诺、包装过的导流、上下文诱导。
-        <RouterLink to="/settings" class="link">去设置</RouterLink>
-      </div>
-
-      <div v-if="deep?.items.length" class="deep">
-        <p class="t-sub deep-title">语义深检发现 {{ deep.items.length }} 处</p>
-        <div v-for="(d, i) in deep.items" :key="i" class="finding">
-          <div class="row-between">
-            <span class="t-sub">{{ appState.bundle?.videos.find((v) => v.awemeId === d.id)?.title ?? d.id }}</span>
-            <span class="tag" :class="SEVERITY_TAG[d.severity]">{{ SEV_TEXT[d.severity] }}</span>
+        <div class="row gap-2 wrap hist-filters">
+          <span class="filter-label">闸门</span>
+          <div class="seg seg-sm">
+            <button class="seg-btn" :class="{ on: gate === 'all' }" @click="gate = 'all'">全部</button>
+            <button class="seg-btn" :class="{ on: gate === 'must' }" @click="gate = 'must'">必须改</button>
+            <button class="seg-btn" :class="{ on: gate === 'reach' }" @click="gate = 'reach'">影响推流</button>
           </div>
-          <p class="t-body">{{ d.issue }}</p>
-          <p class="t-tiny rewrite">改写：{{ d.rewrite }}</p>
+          <span class="filter-label">严重度</span>
+          <div class="seg seg-sm">
+            <button class="seg-btn" :class="{ on: tier === 'all' }" @click="tier = 'all'">全部</button>
+            <button class="seg-btn" :class="{ on: tier === 'high' }" @click="tier = 'high'">高</button>
+            <button class="seg-btn" :class="{ on: tier === 'mid' }" @click="tier = 'mid'">中</button>
+            <button class="seg-btn" :class="{ on: tier === 'low' }" @click="tier = 'low'">提示</button>
+          </div>
+          <button class="btn btn-sm" :disabled="deepLoading || !aiReady" @click="runDeep">
+            <Icon name="spark" :size="14" />
+            {{ deepLoading ? '深检中…' : '语义深检' }}
+          </button>
         </div>
       </div>
 
-      <div v-if="filtered.length" class="list">
-        <div v-for="(f, i) in filtered" :key="i" class="finding">
-          <div class="row-between">
-            <span class="row gap-2 wrap">
-              <span class="t-sub">{{ f.ruleName }}</span>
-              <span class="tag">{{ f.category }}</span>
-              <span class="t-tiny">{{ f.field }}</span>
-              <span v-if="f.evasion" class="tag tag-bad">规避写法</span>
-            </span>
-            <span class="tag" :class="SEVERITY_TAG[f.severity]">{{ SEV_TEXT[f.severity] }}</span>
+      <div class="blocks">
+        <!-- 第一块：词表 -->
+        <section class="block">
+          <header class="block-head">
+            <span class="block-name">词表检测</span>
+            <span class="num block-count">{{ wordFindings.length }}</span>
+            <span class="t-tiny block-desc">写出了敏感词，机器直接扫得到</span>
+          </header>
+          <div class="block-body">
+            <div v-for="(f, i) in wordShown" :key="'w' + i" class="finding">
+              <div class="find-head">
+                <span class="find-name">{{ f.ruleName }}</span>
+                <span class="find-tags">
+                  <span class="tag" :class="f.gate === 'must' ? 'tag-bad' : 'tag-warn'">
+                    {{ f.gate === 'must' ? '必须改' : '影响推流' }}
+                  </span>
+                  <span class="tag" :class="SEVERITY_TAG[f.severity]">{{ SEV_TEXT[f.severity] }}</span>
+                </span>
+              </div>
+              <p class="find-meta">{{ f.videoTitle }} · {{ f.field }} · {{ f.category }}</p>
+              <p class="excerpt">“{{ f.excerpt }}”</p>
+              <p class="t-tiny rewrite">{{ f.rewrite }}</p>
+            </div>
+            <p v-if="!wordFindings.length" class="block-empty">这一档没有词表命中</p>
+            <button v-if="wordFindings.length > shown" class="more" @click="shown += 6">
+              还有 {{ wordFindings.length - shown }} 条 →
+            </button>
           </div>
-          <p class="excerpt">“{{ f.excerpt }}”</p>
-          <p class="t-tiny">依据：{{ f.basis }}</p>
-          <p class="t-tiny rewrite">建议：{{ f.rewrite }}</p>
-        </div>
+        </section>
+
+        <!-- 第二块：语义 -->
+        <section class="block">
+          <header class="block-head">
+            <span class="block-name">语义检测</span>
+            <span class="num block-count">{{ semanticFindings.length }}</span>
+            <span class="t-tiny block-desc">没有违禁词，但句式成了承诺 / 暗示 / 引导</span>
+          </header>
+          <div class="block-body">
+            <div v-if="!aiReady && semanticFindings.length" class="block-note">
+              想再深一层：配置大模型 Key 后可跑语义深检，读完整段语气与上下文。
+              <RouterLink to="/settings" class="link">去设置</RouterLink>
+            </div>
+            <div v-if="deep?.items.length" class="deep">
+              <p class="t-sub deep-title">语义深检发现 {{ deep.items.length }} 处</p>
+              <div v-for="(d, i) in deep.items" :key="'d' + i" class="finding">
+                <div class="find-head">
+                  <span class="find-name">{{ appState.bundle?.videos.find((v) => v.awemeId === d.id)?.title ?? d.id }}</span>
+                  <span class="tag" :class="SEVERITY_TAG[d.severity]">{{ SEV_TEXT[d.severity] }}</span>
+                </div>
+                <p class="t-body">{{ d.issue }}</p>
+                <p class="t-tiny rewrite">改写：{{ d.rewrite }}</p>
+              </div>
+            </div>
+
+            <div v-for="(f, i) in semShown" :key="'s' + i" class="finding">
+              <div class="find-head">
+                <span class="find-name">{{ f.ruleName }}</span>
+                <span class="find-tags">
+                  <span class="tag" :class="f.gate === 'must' ? 'tag-bad' : 'tag-warn'">
+                    {{ f.gate === 'must' ? '必须改' : '影响推流' }}
+                  </span>
+                  <span class="tag" :class="SEVERITY_TAG[f.severity]">{{ SEV_TEXT[f.severity] }}</span>
+                </span>
+              </div>
+              <p class="find-meta">{{ f.videoTitle }} · {{ f.field }} · {{ f.category }}</p>
+              <p class="excerpt">“{{ f.excerpt }}”</p>
+              <div v-if="f.evidence?.length" class="evidence">
+                <span class="t-tiny evidence-label">判定成分</span>
+                <span v-for="(e, k) in f.evidence" :key="k" class="chip">{{ e }}</span>
+              </div>
+              <p class="t-tiny rewrite">{{ f.rewrite }}</p>
+            </div>
+            <p v-if="!semanticFindings.length" class="block-empty">这一档没有语义命中</p>
+            <button v-if="semanticFindings.length > shown" class="more" @click="shown += 6">
+              还有 {{ semanticFindings.length - shown }} 条 →
+            </button>
+          </div>
+        </section>
       </div>
-      <Empty v-else icon="shield" title="这一档没有命中" desc="换个档位看看，或同步更多作品" />
-    </Panel>
+    </section>
   </div>
   <Empty v-else icon="shield" title="还没有合规检测结果" desc="同步作品后自动扫描全部标题、文案与话题" />
 </template>
@@ -242,7 +410,7 @@ const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpe
 
 .grid-top {
   display: grid;
-  grid-template-columns: 1fr 1.35fr;
+  grid-template-columns: 1.12fr 1fr;
   gap: 16px;
   align-items: stretch;
 }
@@ -311,6 +479,279 @@ const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpe
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-1);
+}
+
+.seg-sm .seg-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+/* ---------- 双档闸门 ---------- */
+.gates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.gate {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gate-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.gate-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  transform: translateY(-2px);
+}
+
+.gate-must {
+  background: var(--bad);
+}
+
+.gate-reach {
+  background: var(--warn);
+}
+
+.gate-name {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.gate-num {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.gate-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+  padding-left: 12px;
+}
+
+/* ---------- 赛道切换 ---------- */
+.track-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.track-hint {
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+/* ---------- 自测结果分块 ---------- */
+.result-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.result-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.result-name {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.result-count {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.result-head .t-tiny {
+  margin-left: auto;
+  color: var(--muted);
+  text-align: right;
+}
+
+.evidence {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 2px 0;
+}
+
+.evidence-label {
+  color: var(--muted);
+}
+
+.chip {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: 11px;
+}
+
+/* ---------- 历史命中：两块并排 ---------- */
+.hist {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hist-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.hist-lead .kicker {
+  margin-bottom: 4px;
+}
+
+.hist-sub {
+  font-size: 12.5px;
+  color: var(--sub);
+}
+
+.hist-sub b {
+  color: var(--signal);
+  font-weight: 600;
+}
+
+.hist-filters {
+  align-items: center;
+}
+
+.filter-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.blocks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .blocks {
+    grid-template-columns: 1fr;
+  }
+}
+
+.block {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.block-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.block-name {
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.block-count {
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.block-desc {
+  margin-left: auto;
+  color: var(--muted);
+  text-align: right;
+}
+
+.block-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 14px;
+}
+
+.block-empty {
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 10px 0;
+}
+
+.block-note {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--sub);
+  padding: 9px 11px;
+  border-left: 2px solid var(--line-strong);
+  background: var(--surface-2);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.find-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.find-name {
+  font-size: 12.5px;
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.find-tags {
+  display: flex;
+  gap: 5px;
+  flex: none;
+}
+
+.find-meta {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.more {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--signal);
+}
+
+.more:hover {
+  opacity: 0.65;
 }
 
 .text-results {
@@ -457,7 +898,7 @@ const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpe
 }
 
 .rewrite {
-  color: var(--accent-ink);
+  color: var(--on-accent-soft);
   line-height: 1.6;
 }
 
@@ -479,7 +920,7 @@ const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpe
 }
 
 .link {
-  color: var(--accent-ink);
+  color: var(--on-accent-soft);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

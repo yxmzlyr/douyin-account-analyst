@@ -25,6 +25,7 @@ const ALLOWED_SETTINGS: (keyof Settings)[] = [
   'syncIntervalHours',
   'demoMode',
   'captureDepth',
+  'track',
   'ai'
 ]
 
@@ -176,7 +177,9 @@ export function registerIpc(): void {
     return { ok: true, id: win.id }
   })
 
-  ipcMain.handle('compliance:text', (_e, text: string) => checkText(String(text ?? ''), loadExtraRules()))
+  ipcMain.handle('compliance:text', (_e, text: string) =>
+    checkText(String(text ?? ''), loadExtraRules(), loadSettings().track)
+  )
 
   ipcMain.handle('ai:deep', async (_e, req: DeepCheckRequest) => {
     const texts = Array.isArray(req?.texts) ? req.texts.slice(0, 12) : []

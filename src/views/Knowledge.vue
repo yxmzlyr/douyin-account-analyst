@@ -331,7 +331,7 @@ const methodCards = [
 
 .chip.on {
   background: var(--accent-soft);
-  color: var(--accent-ink);
+  color: var(--on-accent-soft);
 }
 
 .count {

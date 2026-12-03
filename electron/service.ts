@@ -14,7 +14,7 @@ import type {
 import { analyzeFunnel, aggregateFunnel } from '@shared/core/funnel'
 import { computeWeight } from '@shared/core/weight'
 import { classifyGrowth, trackingOf } from '@shared/core/growth'
-import { predictRange, positionOf } from '@shared/core/stats'
+import { poolOf, predictRange, positionOf } from '@shared/core/stats'
 import { reviewTitle } from '@shared/core/title'
 import { analyzeTitleWords } from './titlewords'
 import { analyzePositioning } from '@shared/core/positioning'
@@ -99,7 +99,7 @@ export function getBundle(force = false): AnalysisBundle {
   if (!force && cache && cache.key === key) return cache.bundle
 
   const { account, videos, isDemo } = snapshot(profile)
-  const compliance = checkCompliance(videos, loadExtraRules())
+  const compliance = checkCompliance(videos, loadExtraRules(), { track: settings.track })
   const positioning = analyzePositioning(videos)
 
   const since30 = Date.now() - 30 * DAY
@@ -182,6 +182,10 @@ export function getVideoDetail(profileId: string, awemeId: string): VideoDetail 
       const pos = positionOf(bundle.videos, awemeId)
       if (!pos) return null
       return { band: pos.band.band, label: pos.band.label, z: pos.band.z, percentile: pos.percentile }
+    })(),
+    pool: (() => {
+      const pos = positionOf(bundle.videos, awemeId)
+      return pos ? poolOf(video.metrics.playCount, bundle.playMedian, pos.percentile) : null
     })(),
     review: reviewTitle(video.title)
   }

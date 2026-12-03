@@ -4,6 +4,20 @@ export type SourceKind = 'demo' | 'harvest' | 'manual'
 export type Level = 'good' | 'ok' | 'warn' | 'bad' | 'unknown'
 export type Severity = 'high' | 'mid' | 'low'
 
+/**
+ * 风险闸门：这条到底能不能发。
+ *
+ * 严重度（high/mid/low）回答的是"有多严重"，闸门回答的是"会不会发不出去"。
+ * 两个维度并存：用户先看闸门决定发不发，再看严重度决定改多急。
+ */
+export type RiskGate = 'must' | 'reach'
+
+/** 判定层：词表命中 vs 语义结构命中。分开是为了能解释"为什么没违禁词也报了" */
+export type CheckLayer = 'word' | 'semantic'
+
+/** 赛道词表：通用版与 3D 打印专用版，共现词不同 */
+export type TrackId = 'general' | 'printing3d'
+
 export interface VideoMetrics {
   playCount: number
   likeCount: number
@@ -226,6 +240,10 @@ export interface Finding {
   ruleName: string
   category: string
   severity: Severity
+  /** 能不能发出去：必须改 / 影响推流。与 severity 并存，不互相替代 */
+  gate: RiskGate
+  /** 这一条是词表抓到的，还是靠句子结构推断出来的 */
+  layer: CheckLayer
   videoId: string
   videoTitle: string
   field: string
@@ -234,6 +252,8 @@ export interface Finding {
   basis: string
   rewrite: string
   evasion: boolean
+  /** 语义层专用：命中了哪几个成分，用来解释判定依据 */
+  evidence?: string[]
 }
 
 /** 边界表述：字面命中但语义不构成违规，单列出来解释"为什么这次没判" */
@@ -257,12 +277,32 @@ export interface ComplianceReport {
   highCount: number
   midCount: number
   lowCount: number
+  /** 闸门计数：必须改 */
+  mustCount: number
+  /** 闸门计数：影响推流 */
+  reachCount: number
+  /** 其中多少条是语义层（无违禁词）抓出来的 */
+  semanticCount: number
+  /** 本次使用的赛道词表 */
+  track: TrackId
+  trackLabel: string
   /** 规则库总量与本次启用的条数，用来解释"为什么不是全平台规则" */
   ruleCount: number
   activeRuleCount: number
   scopes: RuleScope[]
   /** 规则出处分布：让人看到依据来自哪份文件，而不是凭空一份词表 */
   sources: { doc: string; count: number; note?: string }[]
+}
+
+/** 流量层级：这条卡在第几道池子里 */
+export type PoolLevel = 'seed' | 'normal' | 'boost' | 'breakout'
+
+export interface PoolInfo {
+  level: PoolLevel
+  label: string
+  /** 相对账号中位数的倍数 */
+  ratio: number
+  note: string
 }
 
 export interface KnowledgeCard {
@@ -306,6 +346,8 @@ export interface Settings {
   lastUpdateCheck: number
   captureDepth: number
   activeProfileId: string
+  /** 合规检测用的赛道词表：通用 / 3D 打印 */
+  track: TrackId
 }
 
 export interface FieldMapEntry {
@@ -398,6 +440,8 @@ export interface VideoDetail {
   tracking: GrowthTracking
   /** 这条在账号里的统计位置 */
   band: { band: string; label: string; z: number; percentile: number } | null
+  /** 流量层级：卡在第几道池子里 */
+  pool: PoolInfo | null
   /** 标题钩子点评 */
   review: { hooks: { kind: string; label: string; why: string }[]; score: number; comment: string }
 }

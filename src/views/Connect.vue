@@ -313,7 +313,7 @@ async function checkUpdate(): Promise<void> {
   height: 34px;
   border-radius: 10px;
   background: var(--ink);
-  color: #fdfcfa;
+  color: var(--bg);
   font-size: 14px;
   display: grid;
   place-items: center;

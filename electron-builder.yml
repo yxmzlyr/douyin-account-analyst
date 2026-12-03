@@ -12,6 +12,10 @@ files:
   - package.json
 
 asar: true
+# 窗口/任务栏图标运行时从 resources/icon.png 读；EXE 与安装包图标由 win.icon 写入
+extraResources:
+  - from: build/icon.png
+    to: icon.png
 compression: normal
 # 复用已安装的 Electron 运行时，避免打包时重复下载上百 MB
 electronDist: node_modules/electron/dist

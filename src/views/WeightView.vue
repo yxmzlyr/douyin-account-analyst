@@ -179,7 +179,7 @@ const gradeHint = computed(() => {
 .grade {
   font-size: 40px;
   line-height: 1;
-  color: var(--accent-ink);
+  color: var(--on-accent-soft);
 }
 
 .baseline {

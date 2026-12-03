@@ -1,4 +1,4 @@
-import type { Video } from '../types'
+import type { PoolInfo, PoolLevel, Video } from '../types'
 
 /**
  * 统计学分层与播放预测区间
@@ -97,7 +97,53 @@ export function positionOf(videos: Video[], awemeId: string): { band: BandInfo; 
   if (!v || plays.length < 3) return null
   const med = median(plays)
   const dev = mad(plays)
-  const band = bandOf(v.metrics.playCount, med, dev)
+  let band = bandOf(v.metrics.playCount, med, dev)
   const below = plays.filter((p) => p < v.metrics.playCount).length
-  return { band, percentile: Math.round((below / plays.length) * 100) }
+  const percentile = Math.round((below / plays.length) * 100)
+
+  // MAD 在分布很偏时会偏宽容：这条排在全账号后 20%，却可能被算成"正常"。
+  // 用排名兜一道，避免同一屏里"正常范围"和"初始池"互相打脸。
+  if (percentile < 25 && (band.band === 'normal' || band.band === 'high')) {
+    band = { band: 'low', label: BAND_LABEL.low, z: band.z }
+  } else if (percentile >= 90 && (band.band === 'normal' || band.band === 'low')) {
+    band = { band: 'high', label: BAND_LABEL.high, z: band.z }
+  }
+
+  return { band, percentile }
+}
+
+/**
+ * 流量层级：这条卡在第几道池子里。
+ *
+ * 和"播放多少"是两件事。500 播放对一个 5 万中位数的账号是初始池，
+ * 对一个 300 中位数的账号却是放大池。所以用相对倍数，不用绝对数字。
+ *
+ * 这是说法上的升级：从"你播放多少"变成"你卡在第几关"，
+ * 用户才知道下一步该往哪使劲。
+ */
+const POOL_LABEL: Record<PoolLevel, string> = {
+  seed: '初始池',
+  normal: '常态池',
+  boost: '放大池',
+  breakout: '破圈池'
+}
+
+const POOL_NOTE: Record<PoolLevel, string> = {
+  seed: '还没进二级池。先修开头留存，或等下一次推流窗口。',
+  normal: '在账号的常规分发区间，属于正常水平。',
+  boost: '已经跑出常态，被系统加推了一轮。保持选题一致性。',
+  breakout: '进入破圈层级，通常伴随站外或搜索流量。'
+}
+
+export function poolOf(playCount: number, med: number, percentile: number): PoolInfo | null {
+  if (!med || med <= 0) return null
+  const ratio = playCount / med
+  // 用排名分档而不是纯倍数：倍数在长尾账号里会把"半条街"都算成初始池
+  const level: PoolLevel = percentile < 25 ? 'seed' : percentile < 75 ? 'normal' : percentile < 92 ? 'boost' : 'breakout'
+  return {
+    level,
+    label: POOL_LABEL[level],
+    ratio: Number(ratio.toFixed(2)),
+    note: POOL_NOTE[level]
+  }
 }

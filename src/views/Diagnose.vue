@@ -305,7 +305,7 @@ const verdictDesc = computed(() => {
 }
 
 .pick-row.on .t-body {
-  color: var(--accent-ink);
+  color: var(--on-accent-soft);
 }
 
 .meta {

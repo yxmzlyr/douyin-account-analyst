@@ -22,6 +22,22 @@ body {
   font-weight: 400;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  color-scheme: light;
+}
+
+[data-theme='dark'] body {
+  color-scheme: dark;
+}
+
+/* 键盘焦点：两套主题共用一个可预测的描边，不用发光 */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
 }
 
 /* 标题用衬线，读起来像话；正文与表格用无衬线，扫得快。
@@ -73,14 +89,14 @@ select {
 }
 
 ::selection {
-  background: var(--signal-soft);
-  color: var(--signal);
+  background: var(--selection);
+  color: var(--ink);
 }
 
 /* 细型滚动条，预留槽位避免布局抖动 */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #d8d3c8 transparent;
+  scrollbar-color: var(--scroll-thumb) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -93,14 +109,14 @@ select {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #dcd7cc;
+  background: var(--scroll-thumb);
   border-radius: 99px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #c9c3b6;
+  background: var(--scroll-thumb-hover);
   background-clip: content-box;
 }
 
@@ -301,15 +317,29 @@ select {
 
 /* 主操作：墨底白字。一屏最多一个。 */
 .btn-primary {
-  color: #fdfcfa;
-  background: var(--ink);
-  border-color: var(--ink);
+  color: #fffefb;
+  background: var(--accent-ink);
+  border-color: var(--accent-ink);
 }
 
 .btn-primary:hover {
-  background: #000;
-  border-color: #000;
-  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fffefb;
+}
+
+/* 深色下主操作反过来：暖金底 + 深色字，才在炭灰背景上站得住 */
+[data-theme='dark'] .btn-primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+[data-theme='dark'] .btn-primary:hover {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  filter: brightness(1.1);
 }
 
 .btn-ghost {
@@ -353,8 +383,8 @@ select {
 }
 
 .field:focus {
-  border-color: var(--ink-2);
-  box-shadow: 0 0 0 3px rgba(28, 27, 25, 0.06);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 textarea.field {
@@ -374,7 +404,7 @@ select.field {
 
 /* ---------- 状态 ---------- */
 .skeleton {
-  background: linear-gradient(90deg, #eae6dd 25%, #f3f0e9 37%, #eae6dd 63%);
+  background: linear-gradient(90deg, var(--surface-3) 25%, var(--surface-4) 37%, var(--surface-3) 63%);
   background-size: 400% 100%;
   animation: shimmer 1.4s ease infinite;
   border-radius: var(--radius-sm);

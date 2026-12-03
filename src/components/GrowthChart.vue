@@ -36,8 +36,13 @@ function render(): void {
     chart = null
     return
   }
-  const ink = '#1c1b19'
-  const red = '#b5342a'
+  // 颜色从当前主题的 CSS 变量取，避免深色页上出现黑线
+  const css = getComputedStyle(document.documentElement)
+  const ink = css.getPropertyValue('--ink').trim() || '#ebe8e1'
+  const red = css.getPropertyValue('--signal').trim() || '#cf8f78'
+  const muted = css.getPropertyValue('--muted').trim() || '#8f8e87'
+  const border = css.getPropertyValue('--line-strong').trim() || '#3d4146'
+  const fill = css.getPropertyValue('--accent-soft').trim() || 'rgba(201,169,108,.14)'
   chart = new Chart(canvas.value, {
     type: 'line',
     data: {
@@ -46,7 +51,7 @@ function render(): void {
         {
           data: pts.map((p) => p.playCount),
           borderColor: ink,
-          backgroundColor: 'rgba(28, 27, 25, 0.05)',
+          backgroundColor: fill,
           borderWidth: 1.5,
           pointRadius: pts.map((_, i) => (i === pts.length - 1 ? 3.5 : 0)),
           pointBackgroundColor: pts.map((_, i) => (i === pts.length - 1 ? red : ink)),
@@ -68,12 +73,12 @@ function render(): void {
       scales: {
         x: {
           grid: { display: false },
-          ticks: { color: '#8a8780', font: { size: 10 }, maxTicksLimit: 5 },
-          border: { color: '#d8d3c9' }
+          ticks: { color: muted, font: { size: 10 }, maxTicksLimit: 5 },
+          border: { color: border }
         },
         y: {
           grid: { display: false },
-          ticks: { color: '#8a8780', font: { size: 10 }, maxTicksLimit: 4 },
+          ticks: { color: muted, font: { size: 10 }, maxTicksLimit: 4 },
           border: { display: false },
           beginAtZero: true
         }

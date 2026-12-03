@@ -25,10 +25,22 @@ async function waitForData(win: BrowserWindow, timeout = 12000): Promise<void> {
   const started = Date.now()
   while (Date.now() - started < timeout) {
     const ready = await win.webContents
-      .executeJavaScript(`Boolean(document.querySelector('.verdict-main, .recent-empty, .fatal'))`)
+      .executeJavaScript(`Boolean(document.querySelector('.page-title, .list-pane, .fatal'))`)
       .catch(() => false)
     if (ready) return
     await wait(250)
+  }
+}
+
+/** 复盘台右侧详情是异步取的，等它出标题再截 */
+async function waitForDetail(win: BrowserWindow, timeout = 8000): Promise<void> {
+  const started = Date.now()
+  while (Date.now() - started < timeout) {
+    const ready = await win.webContents
+      .executeJavaScript(`Boolean(document.querySelector('.d-head .d-title'))`)
+      .catch(() => false)
+    if (ready) return
+    await wait(200)
   }
 }
 
@@ -37,6 +49,7 @@ export async function captureAll(win: BrowserWindow, outDir: string): Promise<vo
   await wait(600)
   await waitForData(win)
   await wait(400)
+
   for (let i = 0; i < ROUTES.length; i += 1) {
     const [name, route] = ROUTES[i]
     win.webContents.send('navigate', route)
@@ -44,9 +57,42 @@ export async function captureAll(win: BrowserWindow, outDir: string): Promise<vo
     const image = await win.webContents.capturePage()
     fs.writeFileSync(path.join(outDir, `${String(i).padStart(2, '0')}-${name}.png`), image.toPNG())
 
+    // 概览：滚到底看"待复盘作品"整块
+    if (name === 'dashboard') {
+      await win.webContents.executeJavaScript(`window.scrollTo(0, 99999)`)
+      await wait(500)
+      const bottom = await win.webContents.capturePage()
+      fs.writeFileSync(path.join(outDir, '10-dashboard-bottom.png'), bottom.toPNG())
+      await win.webContents.executeJavaScript(`window.scrollTo(0, 0)`)
+      await wait(300)
+    }
+
+    // 复盘台：切到第二条作品，确认切换、选中态与详情内容
+    if (name === 'videos') {
+      await waitForDetail(win)
+      await win.webContents.executeJavaScript(`(() => {
+        const items = [...document.querySelectorAll('.list-pane .item')]
+        items[Math.min(2, items.length - 1)]?.click()
+        return items.length
+      })()`)
+      await wait(900)
+      const shot = await win.webContents.capturePage()
+      fs.writeFileSync(path.join(outDir, '11-desk-detail.png'), shot.toPNG())
+
+      // 收起筛选到"需关注"，确认列表筛选与选中不冲突
+      await win.webContents.executeJavaScript(`(() => {
+        const btns = [...document.querySelectorAll('.seg-btn')]
+        btns.find((b) => b.textContent.includes('需关注'))?.click()
+        return true
+      })()`)
+      await wait(700)
+      const filtered = await win.webContents.capturePage()
+      fs.writeFileSync(path.join(outDir, '12-desk-filter.png'), filtered.toPNG())
+    }
+
     // 合规页：填入一段真实文案并点检测，验证命中/边界表述的渲染
     if (name === 'compliance') {
-      const demo = '这个3d打印的实验仪器透明观察窗零件，最值得说的是，一件里头安排了好几处结构。SLA一层层曝光，让树脂固化成整。窗口什么形状，跟着仪器内部空间走。里面的结构看得清不清，装上去对着光比一比就看得明白。这类结构你们平时怎么验证，评论区聊聊。'
+      const demo = '这个3d打印的实验仪器透明观察窗零件，最值得说的是，一件里头安排了好几处结构。这个件悬垂完全不用加支撑，打出来直接就能装配。窗口什么形状，跟着仪器内部空间走。里面的结构看得清不清，装上去对着光比一比就看得明白。这类结构你们平时怎么验证，评论区聊聊。'
       await win.webContents.executeJavaScript(`(() => {
         const ta = document.querySelector('textarea.ta')
         if (!ta) return false
@@ -63,42 +109,21 @@ export async function captureAll(win: BrowserWindow, outDir: string): Promise<vo
       })()`)
       await wait(900)
       const shot = await win.webContents.capturePage()
-      fs.writeFileSync(path.join(outDir, '12-compliance-check.png'), shot.toPNG())
-    }
-
-    // 概览页额外滚到底，验证底账（最近作品）区域
-    if (name === 'dashboard') {
-      // 内容区是 .content 这个内层容器在滚，不是 body
-      await win.webContents.executeJavaScript(`document.querySelector('.content')?.scrollTo(0, 99999)`)
-      await wait(500)
-      const bottom = await win.webContents.capturePage()
-      fs.writeFileSync(path.join(outDir, '11-dashboard-bottom.png'), bottom.toPNG())
-      await win.webContents.executeJavaScript(`document.querySelector('.content')?.scrollTo(0, 0)`)
-      await wait(300)
-    }
-
-    // 概览页额外展开一次账号菜单，验证切换面板
-    if (name === 'dashboard') {
-      await win.webContents.executeJavaScript(`document.querySelector('.account-pill')?.click()`)
-      await wait(600)
-      const menu = await win.webContents.capturePage()
-      fs.writeFileSync(path.join(outDir, '10-account-menu.png'), menu.toPNG())
-      await win.webContents.executeJavaScript(`document.body.click()`)
-      await wait(300)
-    }
-
-    // 作品列表页额外打开一次详情抽屉，验证弹层布局
-    if (name === 'videos') {
-      // 点名点第二条（第一条是当天发布、还没有留存数据的那条）
-      await win.webContents.executeJavaScript(`(() => {
-        const rows = [...document.querySelectorAll('.list .row')]
-        const target = rows.find((r) => !/今天/.test(r.textContent || '')) || rows[0]
-        target?.click()
-        return rows.length
-      })()`)
-      await wait(700)
-      const drawer = await win.webContents.capturePage()
-      fs.writeFileSync(path.join(outDir, '09-drawer.png'), drawer.toPNG())
+      fs.writeFileSync(path.join(outDir, '13-compliance-check.png'), shot.toPNG())
     }
   }
+
+  // 窄屏：作品页要变成「列表 / 详情」两步，概览要能单列阅读
+  win.setSize(1040, 900)
+  await wait(500)
+  win.webContents.send('navigate', '/videos')
+  await wait(900)
+  // 先截"只有列表"这一步，再点开一条进详情
+  fs.writeFileSync(path.join(outDir, '20-narrow-list.png'), (await win.webContents.capturePage()).toPNG())
+  await win.webContents.executeJavaScript(`document.querySelector('.list-pane .item')?.click()`)
+  await wait(800)
+  fs.writeFileSync(path.join(outDir, '21-narrow-detail.png'), (await win.webContents.capturePage()).toPNG())
+  win.webContents.send('navigate', '/')
+  await wait(700)
+  fs.writeFileSync(path.join(outDir, '22-narrow-overview.png'), (await win.webContents.capturePage()).toPNG())
 }

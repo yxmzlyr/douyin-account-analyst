@@ -40,7 +40,8 @@ export const DEFAULT_SETTINGS: Settings = {
   lastSyncAt: 0,
   lastUpdateCheck: 0,
   captureDepth: 30,
-  activeProfileId: DEFAULT_PROFILE_ID
+  activeProfileId: DEFAULT_PROFILE_ID,
+  track: 'printing3d'
 }
 
 /** 指标字段别名表：抖音改版时只需在 用户目录/fieldmap.json 追加别名，无需改代码 */

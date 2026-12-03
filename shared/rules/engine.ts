@@ -1,5 +1,17 @@
-import type { BoundaryHit, ComplianceReport, ComplianceRule, Finding, RuleScope, Severity, Video } from '../types'
+import type {
+  BoundaryHit,
+  ComplianceReport,
+  ComplianceRule,
+  Finding,
+  RiskGate,
+  RuleScope,
+  Severity,
+  TrackId,
+  Video
+} from '../types'
 import { BUILTIN_RULES, EVASION_MAP } from './library'
+import { trackOf } from './profiles'
+import { detectSemantic } from './semantic'
 
 /**
  * 边界词：字面会被机检扫到，但语义上常常不构成违规。
@@ -10,6 +22,21 @@ const BOUNDARY_WORDS = ['最', '第一', '唯一', '顶级', '极致', '永久',
 export interface CheckOptions {
   /** 默认只跑内容层；电商层与直播层未内置，避免用不上的规则制造噪音 */
   scopes?: RuleScope[]
+  /** 赛道词表：通用 / 3D 打印，只影响语义共现那一层 */
+  track?: TrackId
+}
+
+/**
+ * 词表规则 → 风险闸门。
+ *
+ * 严重度高不代表一定发不出去（比如"诱导点赞"很常见但通常只是降权），
+ * 所以闸门单独判：法规与平台明令禁止的归"必须改"，营销与体验类归"影响推流"。
+ */
+const MUST_CATEGORY = new Set(['广告合规', '医疗健康', '金融合规', '违禁品类', '教育培训', '违规工具', '信息安全', '数据作弊'])
+
+function gateOf(rule: ComplianceRule): RiskGate {
+  if (rule.severity === 'low') return 'reach'
+  return MUST_CATEGORY.has(rule.category) ? 'must' : 'reach'
 }
 
 const DEDUCT: Record<Severity, number> = { high: 16, mid: 8, low: 3 }
@@ -58,6 +85,8 @@ function scanField(
           ruleName: rule.name,
           category: rule.category,
           severity: rule.severity,
+          gate: gateOf(rule),
+          layer: 'word',
           videoId: video.awemeId,
           videoTitle: video.title || video.desc.slice(0, 18),
           field,
@@ -85,6 +114,8 @@ function scanField(
           ruleName: rule.name,
           category: rule.category,
           severity: rule.severity === 'low' ? 'mid' : rule.severity,
+          gate: gateOf(rule),
+          layer: 'word',
           videoId: video.awemeId,
           videoTitle: video.title || video.desc.slice(0, 18),
           field,
@@ -96,6 +127,40 @@ function scanField(
         })
       }
     }
+  }
+}
+
+/**
+ * 语义层扫描：不看有没有违禁词，看句子结构。
+ *
+ * 这一层是"文案里一个敏感词都没有，也能查出问题"的关键。
+ */
+function scanSemantic(
+  video: Video,
+  field: string,
+  text: string,
+  track: TrackId,
+  push: (f: Finding) => void
+): void {
+  if (!text) return
+  for (const s of detectSemantic(text, track)) {
+    push({
+      ruleId: s.id,
+      ruleName: s.name,
+      category: s.category,
+      severity: s.severity,
+      gate: s.gate,
+      layer: 'semantic',
+      videoId: video.awemeId,
+      videoTitle: video.title || video.desc.slice(0, 18),
+      field,
+      excerpt: s.excerpt,
+      explain: s.explain,
+      basis: s.basis,
+      rewrite: s.rewrite,
+      evasion: false,
+      evidence: s.evidence
+    })
   }
 }
 
@@ -140,6 +205,8 @@ export function checkCompliance(
   options: CheckOptions = {}
 ): ComplianceReport {
   const scopes: RuleScope[] = options.scopes?.length ? options.scopes : ['content']
+  const track: TrackId = options.track ?? 'general'
+  const trackProfile = trackOf(track)
   const all = [...BUILTIN_RULES, ...extraRules]
   const rules = all.filter((r) => scopes.includes(r.scope ?? 'content'))
   const findings: Finding[] = []
@@ -156,6 +223,9 @@ export function checkCompliance(
     scanField(v, '标题', v.title, rules, push)
     scanField(v, '文案', v.desc, rules, push)
     scanField(v, '话题', v.tags.join(' '), rules, push)
+    // 语义层只看标题与正文：话题标签是词组，断句无意义
+    scanSemantic(v, '标题', v.title, track, push)
+    scanSemantic(v, '文案', v.desc, track, push)
   }
   // 边界表述不参与扣分，只做解释
   const boundaries: BoundaryHit[] = []
@@ -170,6 +240,9 @@ export function checkCompliance(
   const midCount = findings.filter((f) => f.severity === 'mid').length
   const lowCount = findings.filter((f) => f.severity === 'low').length
   const evasionCount = findings.filter((f) => f.evasion).length
+  const mustCount = findings.filter((f) => f.gate === 'must').length
+  const reachCount = findings.filter((f) => f.gate === 'reach').length
+  const semanticCount = findings.filter((f) => f.layer === 'semantic').length
 
   let score = 100
   for (const f of findings) score -= DEDUCT[f.severity]
@@ -197,6 +270,11 @@ export function checkCompliance(
     highCount,
     midCount,
     lowCount,
+    mustCount,
+    reachCount,
+    semanticCount,
+    track,
+    trackLabel: trackProfile.label,
     ruleCount: all.length,
     activeRuleCount: rules.length,
     scopes,
@@ -207,7 +285,8 @@ export function checkCompliance(
 /** 单条文本即时检测（发布前自检用） */
 export function checkText(
   text: string,
-  extraRules: ComplianceRule[] = []
+  extraRules: ComplianceRule[] = [],
+  track: TrackId = 'general'
 ): { findings: Finding[]; boundaries: BoundaryHit[] } {
   const fake: Video = {
     awemeId: 'adhoc',
@@ -236,6 +315,11 @@ export function checkText(
   const out: Finding[] = []
   const active = [...BUILTIN_RULES, ...extraRules].filter((r) => (r.scope ?? 'content') === 'content')
   scanField(fake, '文案', text, active, (f) => out.push(f))
+  // 发布前自测同样要跑语义层，否则"没违禁词就通过"的假安全感还在
+  scanSemantic(fake, '文案', text, track, (f) => out.push(f))
+
+  // 必须改的排前面，再按严重度
+  out.sort((a, b) => Number(b.gate === 'must') - Number(a.gate === 'must') || ORDER[a.severity] - ORDER[b.severity])
 
   const boundaries: BoundaryHit[] = []
   scanBoundaries(fake, '文案', text, out, (b) => boundaries.push(b))

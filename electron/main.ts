@@ -145,15 +145,24 @@ async function autoSyncOnLaunch(win: BrowserWindow): Promise<void> {
   }
 }
 
+/**
+ * 窗口图标：开发时读项目 build/，打包后读 resources/ 里由 electron-builder 复制的那份。
+ * 任务栏与窗口标题栏都取这个图标；EXE 本体图标由 electron-builder 写入。
+ */
+function appIcon(): string {
+  return app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(__dirname, '../build/icon.png')
+}
+
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
-    minWidth: 1140,
+    minWidth: 1024,
     minHeight: 720,
     show: false,
-    backgroundColor: '#f6f7f9',
+    backgroundColor: '#17181a',
     title: '账号分析工作台',
+    icon: appIcon(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
