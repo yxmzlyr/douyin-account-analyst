@@ -216,6 +216,33 @@ export function registerIpc(): void {
     return { ok: true }
   })
 
+  // ---------- 自绘标题栏：窗口控制 ----------
+  ipcMain.handle('window:minimize', (e) => {
+    BrowserWindow.fromWebContents(e.sender)?.minimize()
+    return { ok: true }
+  })
+
+  ipcMain.handle('window:toggle-max', (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    if (!win) return { ok: false, maximized: false }
+    if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+    return { ok: true, maximized: win.isMaximized() }
+  })
+
+  ipcMain.handle('window:close', (e) => {
+    BrowserWindow.fromWebContents(e.sender)?.close()
+    return { ok: true }
+  })
+
+  ipcMain.handle('window:is-max', (e) => Boolean(BrowserWindow.fromWebContents(e.sender)?.isMaximized()))
+
+  // 主题切换时同步窗口底色，避免拉伸窗口时四周先露出另一套主题的颜色
+  ipcMain.handle('window:bg', (e, color: string) => {
+    BrowserWindow.fromWebContents(e.sender)?.setBackgroundColor(String(color))
+    return { ok: true }
+  })
+
   process.on('unhandledRejection', (reason) => {
     appendLog(`未捕获的异步异常: ${String(reason)}`)
   })

@@ -26,7 +26,12 @@ const INVOKE_CHANNELS = new Set([
   'profiles:list',
   'profiles:add',
   'profiles:switch',
-  'profiles:remove'
+  'profiles:remove',
+  'window:minimize',
+  'window:toggle-max',
+  'window:close',
+  'window:is-max',
+  'window:bg'
 ])
 
 function subscribe(channel: string, cb: (payload: unknown) => void): () => void {
@@ -44,7 +49,8 @@ const api = {
   onUpdateStatus: (cb: (p: unknown) => void) => subscribe('update:status', cb),
   onCaptureEvent: (cb: (p: unknown) => void) => subscribe('capture:event', cb),
   onNav: (cb: (p: unknown) => void) => subscribe('navigate', cb),
-  onAppChanged: (cb: (p: unknown) => void) => subscribe('app:changed', cb)
+  onAppChanged: (cb: (p: unknown) => void) => subscribe('app:changed', cb),
+  onWindowMax: (cb: (p: unknown) => void) => subscribe('window:max', cb)
 }
 
 contextBridge.exposeInMainWorld('api', api)

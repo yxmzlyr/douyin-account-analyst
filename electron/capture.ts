@@ -126,4 +126,56 @@ export async function captureAll(win: BrowserWindow, outDir: string): Promise<vo
   win.webContents.send('navigate', '/')
   await wait(700)
   fs.writeFileSync(path.join(outDir, '22-narrow-overview.png'), (await win.webContents.capturePage()).toPNG())
+
+  // 主体色切换：点侧栏底部的真实按钮，验证浅色主题下的排版与对比度
+  win.setSize(1440, 920)
+  await wait(500)
+  const switched = await win.webContents
+    .executeJavaScript(`(() => {
+      const btn = [...document.querySelectorAll('.theme-opt')].find(
+        (b) => b.getAttribute('aria-label') === '浅色主题'
+      )
+      btn?.click()
+      return Boolean(btn)
+    })()`)
+    .catch(() => false)
+  if (switched) {
+    await wait(800)
+    win.webContents.send('navigate', '/')
+    await wait(900)
+    fs.writeFileSync(path.join(outDir, '30-light-dashboard.png'), (await win.webContents.capturePage()).toPNG())
+    win.webContents.send('navigate', '/videos')
+    await wait(1100)
+    // 复位筛选与选中：上一步的"需关注"会留下空列表，拍出来验证不了三栏
+    await win.webContents.executeJavaScript(`(() => {
+      const all = [...document.querySelectorAll('.seg-btn')].find((b) => b.textContent.trim().startsWith('全部'))
+      all?.click()
+      return Boolean(all)
+    })()`)
+    await wait(600)
+    await win.webContents.executeJavaScript(`document.querySelector('.list-pane .item')?.click()`)
+    await wait(1000)
+    fs.writeFileSync(path.join(outDir, '31-light-videos.png'), (await win.webContents.capturePage()).toPNG())
+    win.webContents.send('navigate', '/settings')
+    await wait(900)
+    fs.writeFileSync(path.join(outDir, '32-light-settings.png'), (await win.webContents.capturePage()).toPNG())
+    win.webContents.send('navigate', '/compliance')
+    await wait(900)
+    fs.writeFileSync(path.join(outDir, '33-light-compliance.png'), (await win.webContents.capturePage()).toPNG())
+
+    // 切回深色：既验证双向切换，也把用户偏好还原成默认值（截图会写进 localStorage）
+    await win.webContents
+      .executeJavaScript(`(() => {
+        const btn = [...document.querySelectorAll('.theme-opt')].find(
+          (b) => b.getAttribute('aria-label') === '深色主题'
+        )
+        btn?.click()
+        return Boolean(btn)
+      })()`)
+      .catch(() => false)
+    await wait(700)
+    win.webContents.send('navigate', '/')
+    await wait(800)
+    fs.writeFileSync(path.join(outDir, '34-back-to-dark.png'), (await win.webContents.capturePage()).toPNG())
+  }
 }

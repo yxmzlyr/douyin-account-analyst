@@ -13,6 +13,10 @@ body,
   margin: 0;
 }
 
+html {
+  background: var(--bg);
+}
+
 body {
   background: var(--bg);
   color: var(--ink);
@@ -27,6 +31,17 @@ body {
 
 [data-theme='dark'] body {
   color-scheme: dark;
+}
+
+/**
+ * 主题切换瞬间的颜色过渡。
+ * 只有切主题时挂上这个类 240ms，常驻会让悬停、滚动都变钝。
+ */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: background-color 240ms var(--ease), color 240ms var(--ease),
+    border-color 240ms var(--ease), box-shadow 240ms var(--ease) !important;
 }
 
 /* 键盘焦点：两套主题共用一个可预测的描边，不用发光 */

@@ -160,6 +160,12 @@ function createMainWindow(): BrowserWindow {
     minWidth: 1024,
     minHeight: 720,
     show: false,
+    /**
+     * 去掉原生窗口边框：Windows 11 会给带系统边框的窗口画一圈强调色描边，
+     * 那条蓝边由 DWM 绘制，CSS 盖不住，只能不要原生边框。
+     * 标题栏、最小化/最大化/关闭改为界面自绘（见 App.vue 的 .win-ctrls）。
+     */
+    frame: false,
     backgroundColor: '#17181a',
     title: '账号分析工作台',
     icon: appIcon(),
@@ -172,6 +178,13 @@ function createMainWindow(): BrowserWindow {
       spellcheck: false
     }
   })
+
+  // 最大化状态要回传给界面，自绘按钮才能正确切换「最大化 / 还原」图标
+  const pushMaxState = (): void => {
+    if (!win.isDestroyed()) win.webContents.send('window:max', win.isMaximized())
+  }
+  win.on('maximize', pushMaxState)
+  win.on('unmaximize', pushMaxState)
 
   win.once('ready-to-show', () => win.show())
   win.webContents.setWindowOpenHandler(({ url }) => {

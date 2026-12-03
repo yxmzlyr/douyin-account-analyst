@@ -20,6 +20,7 @@ interface Bridge {
   onCaptureEvent: (cb: (p: unknown) => void) => () => void
   onNav: (cb: (p: unknown) => void) => () => void
   onAppChanged: (cb: (p: unknown) => void) => () => void
+  onWindowMax: (cb: (p: unknown) => void) => () => void
 }
 
 const bridge = (window as unknown as { api?: Bridge }).api
@@ -69,5 +70,13 @@ export const api = {
   addProfile: () =>
     call<{ ok: boolean; reason?: string; profileId?: string; videos?: number; profiles: Profile[] }>('profiles:add'),
   switchProfile: (id: string) => call<{ ok: boolean; message?: string }>('profiles:switch', id),
-  removeProfile: (id: string) => call<{ ok: boolean; message?: string; profiles: Profile[] }>('profiles:remove', id)
+  removeProfile: (id: string) => call<{ ok: boolean; message?: string; profiles: Profile[] }>('profiles:remove', id),
+
+  // ---------- 自绘标题栏 ----------
+  windowMinimize: () => call<{ ok: boolean }>('window:minimize'),
+  windowToggleMax: () => call<{ ok: boolean; maximized: boolean }>('window:toggle-max'),
+  windowClose: () => call<{ ok: boolean }>('window:close'),
+  windowIsMax: () => call<boolean>('window:is-max'),
+  setWindowBg: (color: string) => call<{ ok: boolean }>('window:bg', color),
+  onWindowMax: (cb: (maximized: boolean) => void) => bridge?.onWindowMax(cb as (p: unknown) => void)
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from './components/Icon.vue'
 import { api } from './api'
@@ -26,8 +26,20 @@ const NAV = [
 
 const isDemo = computed(() => appState.bundle?.isDemo ?? false)
 
-/** 全站统一深色工作台；作品页是三栏固定布局，其余页面按文档流滚动 */
-const isDark = computed(() => true)
+/**
+ * 主题：全站只有一个外壳，深浅两套 token 在 tokens.css 里各写一份，
+ * 组件一律用变量取色，所以切换只需要改根节点的 data-theme。
+ * 默认深色（复盘工作台是主场景），浅色是白天快速浏览用的第二形态。
+ */
+const THEME_KEY = 'aa.theme'
+type Theme = 'dark' | 'light'
+
+function readTheme(): Theme {
+  return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
+}
+
+const theme = ref<Theme>(readTheme())
+const isDark = computed(() => theme.value === 'dark')
 const isDesk = computed(() => route.name === 'videos')
 const title = computed(() => (route.meta.title as string) ?? '概览')
 const desc = computed(() => (route.meta.desc as string) ?? '')
@@ -91,12 +103,61 @@ async function doUpdateCheck(): Promise<void> {
   setTimeout(() => (appState.toast = ''), 2800)
 }
 
-/** 主题写在 <html> 上，token 层统一覆盖，组件代码不感知明暗 */
+/**
+ * 主题写在 <html> 上，token 层统一覆盖，组件代码不感知明暗。
+ * 同时把窗口底色一起换掉：否则拖动窗口边缘时会先露出另一套主题的颜色。
+ */
 function applyTheme(): void {
-  document.documentElement.dataset.theme = isDark.value ? 'dark' : 'light'
+  document.documentElement.dataset.theme = theme.value
+  void api.setWindowBg(theme.value === 'dark' ? '#17181a' : '#f6f4ef')
 }
 
-watch(isDark, applyTheme, { immediate: true })
+/**
+ * 切主题时给全站 240ms 的颜色过渡，避免炭灰直接闪成暖白。
+ * 过渡类只在切换瞬间挂上，常驻会让滚动和悬停都变钝。
+ */
+let themeTimer = 0
+function setTheme(next: Theme): void {
+  if (next === theme.value) return
+  const root = document.documentElement
+  root.classList.add('theme-switching')
+  window.clearTimeout(themeTimer)
+  themeTimer = window.setTimeout(() => root.classList.remove('theme-switching'), 240)
+  theme.value = next
+  localStorage.setItem(THEME_KEY, next)
+  applyTheme()
+}
+
+function toggleTheme(): void {
+  setTheme(isDark.value ? 'light' : 'dark')
+}
+/* ---------- 自绘标题栏 ---------- */
+const maximized = ref(false)
+let offWindowMax: (() => void) | null = null
+
+function winMinimize(): void {
+  void api.windowMinimize()
+}
+
+function winToggleMax(): void {
+  void api.windowToggleMax().then((r) => {
+    if (r) maximized.value = Boolean(r.maximized)
+  })
+}
+
+function winClose(): void {
+  void api.windowClose()
+}
+
+/** 双击标题栏空白处切换最大化；落在按钮、链接、账号菜单上时不响应 */
+function onBarDblClick(e: MouseEvent): void {
+  const el = e.target as HTMLElement | null
+  if (el?.closest('button, a, input, textarea, select, .account-wrap')) return
+  winToggleMax()
+}
+
+/* 首帧之前就把主题定下来，避免先画深色再跳浅色 */
+applyTheme()
 
 onMounted(async () => {
   api.onNav?.((path) => router.push(path))
@@ -111,9 +172,16 @@ onMounted(async () => {
       appState.toastKey += 1
     }
   })
+  offWindowMax = api.onWindowMax?.((v) => (maximized.value = Boolean(v))) ?? null
+  void api.windowIsMax().then((v) => (maximized.value = Boolean(v))).catch(() => {})
   await bootstrap()
   update.value = appState.meta?.update ?? null
   document.addEventListener('click', closeMenu)
+})
+
+onBeforeUnmount(() => {
+  window.clearTimeout(themeTimer)
+  offWindowMax?.()
 })
 </script>
 
@@ -142,13 +210,38 @@ onMounted(async () => {
         </RouterLink>
       </nav>
       <div class="rail-foot">
+        <!-- 主体色切换：两档并列，当前档位高亮，不做成滑块省得猜 -->
+        <div class="theme-switch" role="group" aria-label="主题切换">
+          <button
+            class="theme-opt"
+            :class="{ on: !isDark }"
+            type="button"
+            title="浅色主题"
+            aria-label="浅色主题"
+            :aria-pressed="!isDark"
+            @click="setTheme('light')"
+          >
+            <Icon name="sun" :size="13" />
+          </button>
+          <button
+            class="theme-opt"
+            :class="{ on: isDark }"
+            type="button"
+            title="深色主题"
+            aria-label="深色主题"
+            :aria-pressed="isDark"
+            @click="setTheme('dark')"
+          >
+            <Icon name="moon" :size="13" />
+          </button>
+        </div>
         <span class="rail-avatar" :title="currentProfile?.name ?? '未连接账号'">{{ initial(currentProfile?.name) }}</span>
       </div>
     </aside>
 
     <div class="main">
       <!-- 状态栏：每页都显示当前页名，右侧是账号、同步时间与同步按钮 -->
-      <header class="deskbar">
+      <header class="deskbar" @dblclick="onBarDblClick">
         <div class="desk-crumb">
           <span class="crumb-page">{{ title }}</span>
           <span v-if="desc" class="crumb-desc">{{ desc }}</span>
@@ -199,6 +292,25 @@ onMounted(async () => {
             <Icon name="sync" :size="13" :class="{ spin: appState.syncing }" />
             {{ appState.syncing ? '同步中' : '同步数据' }}
           </button>
+
+          <!-- 窗口按钮自绘：原生边框已去掉，这里接管最小化 / 最大化 / 关闭 -->
+          <div class="win-ctrls">
+            <button class="win-btn" type="button" title="最小化" aria-label="最小化" @click="winMinimize">
+              <Icon name="minimize" :size="11" />
+            </button>
+            <button
+              class="win-btn"
+              type="button"
+              :title="maximized ? '还原' : '最大化'"
+              :aria-label="maximized ? '还原' : '最大化'"
+              @click="winToggleMax"
+            >
+              <Icon :name="maximized ? 'restore' : 'maximize'" :size="11" />
+            </button>
+            <button class="win-btn close" type="button" title="关闭" aria-label="关闭" @click="winClose">
+              <Icon name="close" :size="12" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -272,6 +384,14 @@ onMounted(async () => {
   padding: 12px 0 14px;
   background: var(--surface);
   border-right: 1px solid var(--line);
+  /* 无边框窗口：侧栏空白处也能拖动窗口，链接与按钮区域内恢复可点击 */
+  -webkit-app-region: drag;
+}
+
+.rail-brand,
+.rail-nav,
+.rail-foot {
+  -webkit-app-region: no-drag;
 }
 
 .rail-brand {
@@ -324,6 +444,39 @@ onMounted(async () => {
 .rail-foot {
   margin-top: auto;
   padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 主体色切换：两档并列、当前档高亮，比滑块更直观 */
+.theme-switch {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.theme-opt {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 23px;
+  border-radius: 3px;
+  color: var(--muted);
+  transition: color 0.16s var(--ease), background 0.16s var(--ease);
+}
+
+.theme-opt:hover {
+  color: var(--ink-2);
+}
+
+.theme-opt.on {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .rail-avatar {
@@ -345,10 +498,46 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 16px;
   height: 44px;
-  padding: 0 16px;
+  padding: 0 12px 0 16px;
   flex: none;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
+  /* 整条状态栏就是标题栏，空白处可拖动窗口 */
+  -webkit-app-region: drag;
+}
+
+.desk-actions > * {
+  -webkit-app-region: no-drag;
+}
+
+/* 窗口按钮：贴右边，与系统习惯一致；关闭键悬停变红 */
+.win-ctrls {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: 2px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
+.win-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  color: var(--sub);
+  transition: background 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+.win-btn:hover {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.win-btn.close:hover {
+  background: #c42b1c;
+  color: #fff;
 }
 
 .desk-crumb {
