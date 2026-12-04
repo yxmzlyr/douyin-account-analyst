@@ -224,25 +224,23 @@ function latestMetrics(awemeId: string): VideoMetrics | null {
 }
 
 /** 一条作品的指标历史：把每次同步的采样串成时间序列，用来画增长曲线 */
-export function metricsHistory(awemeId: string): { capturedAt: number; playCount: number }[] {
+export function metricsHistory(awemeId: string): { capturedAt: number; playCount: number; likeCount: number }[] {
   const rows = getDb()
     .prepare('SELECT captured_at, data FROM metrics WHERE aweme_id = ? ORDER BY captured_at ASC')
     .all(awemeId) as { captured_at: number; data: string }[]
-  const out: { capturedAt: number; playCount: number }[] = []
-  let last = -1
+  const out: { capturedAt: number; playCount: number; likeCount: number }[] = []
   for (const r of rows) {
     try {
       const m = JSON.parse(r.data) as VideoMetrics
       const play = Math.round(Number(m.playCount) || 0)
+      const like = Math.round(Number(m.likeCount) || 0)
       // 同一时刻的重复采样只留最后一个值
       if (out.length && out[out.length - 1].capturedAt === r.captured_at) out.pop()
-      out.push({ capturedAt: r.captured_at, playCount: play })
-      last = play
+      out.push({ capturedAt: r.captured_at, playCount: play, likeCount: like })
     } catch {
       /* 坏行跳过 */
     }
   }
-  void last
   return out
 }
 

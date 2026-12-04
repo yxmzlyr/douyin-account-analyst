@@ -131,7 +131,7 @@ async function publishCode() {
     await api('POST', `/repos/${OWNER}/${REPO}/git/refs`, { ref: 'refs/heads/main', sha: commit.sha })
   } catch (err) {
     if (!/already exists|422/i.test(String(err.message))) throw err
-    await api('PATCH', `/repos/${OWNER}/${REPO}/git/refs/heads/main`, { sha: commit.sha, force: true })
+    await api('PATCH', `/repos/${OWNER}/${REPO}/git/refs/heads/main`, { sha: commit.sha, force: false })
   }
   console.log(`✅ 代码已推送：https://github.com/${OWNER}/${REPO}/commit/${commit.sha}`)
   return commit.sha
@@ -178,14 +178,14 @@ async function publishRelease() {
       body: [
         '## 本次更新',
         '',
-        '**作品封面修复**',
-        '- 此前所有作品的封面都是空的：封面实际位于 `video.cover`，而解析只读了条目顶层字段，现在两条路径都试',
-        '- 已入库的历史作品会在下次同步时自动补齐封面，无需手动处理',
+        '**播放与点赞趋势**',
+        '- 作品详情新增播放量、点赞量双线双轴走势图，提供时间刻度、图例及悬停赞播比',
+        '- 历史采样不足时显示提示，不补造历史数据；图表跟随深色、浅色主题切换',
         '',
-        '**采集请求一致性**',
-        '- 翻页请求改为复用页面自身发出的那条请求作为模板，补齐屏幕尺寸、浏览器语言、时区等参数',
-        '- 此前自行拼接的翻页请求只有 6 个参数，与页面自身请求的 16 个不一致，容易被识别为机械访问',
-        '- 翻页间隔改为随机抖动，不再固定 250 毫秒',
+        '**作品指标与观众参与度**',
+        '- 详情指标新增点赞量和赞播比，调整为 4 列布局，窄屏自动切为 2 列',
+        '- 新增点赞率、评论率、分享率、收藏率，按各累计量除以播放量计算；零播放显示横线',
+        '- 保留已有封面修复及采集请求模板改进',
         '',
         '安装包下载后直接覆盖安装，本机数据与登录态自动保留。'
       ].join('\n'),

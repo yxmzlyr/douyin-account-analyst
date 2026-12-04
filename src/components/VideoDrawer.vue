@@ -123,11 +123,36 @@ const stats = computed(() => {
   if (!m) return []
   return [
     { label: '播放', value: num(m.playCount), note: '' },
+    { label: '点赞', value: num(m.likeCount), note: '' },
+    { label: '赞播比', value: likeRate(), note: '' },
     { label: '2 秒跳出', value: pct(m.exit2s, 1), note: m.exit2s === null ? '次日回填' : '' },
     { label: '5 秒完播', value: pct(m.finish5s, 1), note: m.finish5s === null ? '次日回填' : '' },
     { label: '完播率', value: pct(m.finishRate, 1), note: m.finishRate === null ? '后台不开放' : '' },
     { label: '平均播放', value: m.avgPlaySec === null ? '—' : `${m.avgPlaySec.toFixed(1)}s`, note: m.avgPlaySec === null ? '未采集' : '' },
     { label: '互动率', value: interact(), note: '' }
+  ]
+})
+
+/** 赞播比 = 点赞 ÷ 播放；播放为 0 时无意义，直接给横线 */
+function likeRate(): string {
+  const m = detail.value?.video.metrics
+  if (!m || !m.playCount) return '—'
+  return pct(m.likeCount / m.playCount, 2)
+}
+
+/**
+ * 观众参与度四率：全部由本地已有的累计量相除得出，不需要额外接口。
+ * 后台口径同样是"某项互动 ÷ 播放量"，所以这里的数和创作者中心应能对上。
+ */
+const engage = computed(() => {
+  const m = detail.value?.video.metrics
+  if (!m || !m.playCount) return [] as { label: string; value: string; raw: number }[]
+  const play = m.playCount
+  return [
+    { label: '点赞率', value: pct(m.likeCount / play, 2), raw: m.likeCount },
+    { label: '评论率', value: pct(m.commentCount / play, 2), raw: m.commentCount },
+    { label: '分享率', value: pct(m.shareCount / play, 2), raw: m.shareCount },
+    { label: '收藏率', value: pct(m.collectCount / play, 2), raw: m.collectCount }
   ]
 })
 
@@ -362,7 +387,7 @@ defineExpose({ flush, reset, saveNotes, discardNotes, focusNotes })
               </section>
 
               <section class="block tight">
-                <h3 class="block-title">播放走势</h3>
+                <h3 class="block-title">播放与点赞走势</h3>
                 <p class="side-text">{{ detail.growth.headline }}</p>
                 <GrowthChart :points="detail.growth.points" />
                 <div class="tracking">
@@ -376,6 +401,18 @@ defineExpose({ flush, reset, saveNotes, discardNotes, focusNotes })
                   </div>
                 </div>
                 <p class="side-text muted">{{ detail.tracking.note }}</p>
+              </section>
+
+              <section class="block tight">
+                <h3 class="block-title">观众参与度</h3>
+                <div v-if="engage.length" class="engage">
+                  <div v-for="e in engage" :key="e.label" class="engage-cell">
+                    <span class="t-tiny">{{ e.label }}</span>
+                    <b class="mono engage-val">{{ e.value }}</b>
+                    <span class="engage-raw mono">{{ num(e.raw) }}</span>
+                  </div>
+                </div>
+                <p v-else class="side-text muted">播放量还没有，算不出比率。</p>
               </section>
 
               <section class="block tight">
@@ -570,12 +607,49 @@ defineExpose({ flush, reset, saveNotes, discardNotes, focusNotes })
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1px;
   background: var(--line);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
+}
+
+/* 窄屏放不下 4 列，退成两列，避免数字被压断行 */
+@media (max-width: 520px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 观众参与度：两列四格，比率大写、原始量小字缀在后面 */
+.engage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.engage-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px;
+  background: var(--surface-2);
+}
+
+.engage-val {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.engage-raw {
+  font-size: 10.5px;
+  color: var(--muted);
 }
 
 .stat {

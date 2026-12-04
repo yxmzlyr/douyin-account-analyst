@@ -414,6 +414,8 @@ export interface AnalysisBundle {
 export interface GrowthPoint {
   capturedAt: number
   playCount: number
+  /** 同一时刻的点赞数，用来和播放一起画双线 */
+  likeCount: number
 }
 
 export interface GrowthCurve {

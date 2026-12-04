@@ -88,6 +88,32 @@ export async function captureAll(win: BrowserWindow, outDir: string): Promise<vo
       await wait(700)
       const filtered = await win.webContents.capturePage()
       fs.writeFileSync(path.join(outDir, '12-desk-filter.png'), filtered.toPNG())
+
+      // 右栏内容较长，滚到底再看：走势图与观众参与度都在折叠线以下
+      await win.webContents.executeJavaScript(`(() => {
+        const all = [...document.querySelectorAll('.seg-btn')].find((b) => b.textContent.trim().startsWith('全部'))
+        all?.click()
+        return true
+      })()`)
+      await wait(500)
+      await win.webContents.executeJavaScript(`(() => {
+        const body = document.querySelector('.body.scroll')
+        const block = [...document.querySelectorAll('.block')].find((b) =>
+          b.querySelector('.block-title')?.textContent?.includes('播放与点赞走势')
+        )
+        if (body && block) body.scrollTop = Math.max(0, block.offsetTop - 70)
+        return Boolean(body && block)
+      })()`)
+      await wait(600)
+      fs.writeFileSync(path.join(outDir, '14-desk-chart.png'), (await win.webContents.capturePage()).toPNG())
+
+      await win.webContents.executeJavaScript(`(() => {
+        const body = document.querySelector('.body.scroll')
+        if (body) body.scrollTop = body.scrollHeight
+        return Boolean(body)
+      })()`)
+      await wait(600)
+      fs.writeFileSync(path.join(outDir, '14-desk-side-bottom.png'), (await win.webContents.capturePage()).toPNG())
     }
 
     // 合规页：填入一段真实文案并点检测，验证命中/边界表述的渲染
