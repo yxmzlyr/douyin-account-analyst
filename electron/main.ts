@@ -187,6 +187,13 @@ function createMainWindow(): BrowserWindow {
   win.on('unmaximize', pushMaxState)
 
   win.once('ready-to-show', () => win.show())
+  // 渲染层报错在打包后没有可见控制台，落到日志里，否则图表空白时无从查起
+  win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
+    if (level >= 2) appendLog(`[renderer] ${message} (${sourceId}:${line})`)
+  })
+  win.webContents.on('render-process-gone', (_e, details) => {
+    appendLog(`[renderer] 进程退出: ${details.reason} exitCode=${details.exitCode}`)
+  })
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url)
     return { action: 'deny' }

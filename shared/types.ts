@@ -407,6 +407,10 @@ export interface AnalysisBundle {
   advice: AdviceItem[]
   focalFunnel: FunnelReport | null
   overview: AppOverview
+  /** 每条作品已存的采样次数，曲线页用它选默认作品 */
+  sampleCounts: Record<string, number>
+  /** 曲线页默认打开哪条：取播放波动最大的，避免一进来是条直线 */
+  curveDefaultId: string
   /** 下次发作品的合理播放区间（P25–P75），用中位数+MAD 算，不受爆款拉偏 */
   predict: { p25: number; p50: number; p75: number; sample: number }
 }
@@ -416,6 +420,11 @@ export interface GrowthPoint {
   playCount: number
   /** 同一时刻的点赞数，用来和播放一起画双线 */
   likeCount: number
+  /** 同一时刻的留存率，曲线上缺这段就画不出跳出与完播 */
+  exit2s?: number | null
+  finish5s?: number | null
+  finishRate?: number | null
+  avgPlaySec?: number | null
 }
 
 export interface GrowthCurve {
@@ -432,6 +441,59 @@ export interface GrowthTracking {
   /** 作品发布后约 7 天的播放采样 */
   t7: GrowthPoint | null
   note: string
+}
+
+/**
+ * 一次同步采集到的完整指标快照。
+ * 播放量、跳出率、完播率各自成线，所以历史里必须把留存率一起存下来，
+ * 只存播放与点赞会让另外两条曲线永远画不出来。
+ */
+export interface SamplePoint {
+  capturedAt: number
+  playCount: number
+  likeCount: number
+  exit2s: number | null
+  finish5s: number | null
+  finishRate: number | null
+  avgPlaySec: number | null
+}
+
+/** 留存曲线上的实测节点：sec 秒时还有多少比例的人在看 */
+export interface RetentionAnchor {
+  sec: number
+  keep: number
+  label: string
+}
+
+/** 跳出分析的流失构成：每一段走掉了多少（相对播放量） */
+export interface DropSegment {
+  label: string
+  from: number
+  to: number
+  loss: number
+  note: string
+}
+
+export interface RetentionCurve {
+  anchors: RetentionAnchor[]
+  drops: DropSegment[]
+  /** 曲线最右端（视频时长）；缺失时长时为 null */
+  durationSec: number | null
+  /** 平均播放秒，标在曲线上用来说明"多数人看到哪儿" */
+  avgPlaySec: number | null
+  /** 数据是否完整：缺 2 秒跳出或 5 秒完播时为 false */
+  complete: boolean
+  /** 5 秒之后按平均播放时长反推的衰减段（推算，不是实测） */
+  tail: { sec: number; keep: number }[]
+  note: string
+}
+
+export interface VideoCurves {
+  videoId: string
+  /** 每次同步的采样，按时间升序 */
+  samples: SamplePoint[]
+  retention: RetentionCurve
+  isDemo: boolean
 }
 
 export interface VideoDetail {

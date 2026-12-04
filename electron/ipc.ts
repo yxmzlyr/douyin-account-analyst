@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import type { DeepCheckRequest, Profile, Settings } from '@shared/types'
 import { checkText } from '@shared/rules/engine'
-import { activeProfile, getBundle, getTitleWords, getVideoDetail, invalidateCache } from './service'
+import { activeProfile, getBundle, getTitleWords, getVideoCurves, getVideoDetail, invalidateCache } from './service'
 import {
   clearProfileData,
   countVideos,
@@ -60,6 +60,7 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle('video:detail', (_e, id: string) => getVideoDetail(activeProfile().id, String(id)))
+  ipcMain.handle('video:curves', (_e, id: string) => getVideoCurves(activeProfile().id, String(id)))
 
   // 开源工具融合：标题用词分析（segmentit 分词）+ Excel 导出（exceljs）
   ipcMain.handle('analysis:title-words', () => getTitleWords())

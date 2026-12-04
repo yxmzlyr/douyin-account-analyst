@@ -6,6 +6,7 @@ import type { BrowserWindow } from 'electron'
 const ROUTES = [
   ['dashboard', '/'],
   ['videos', '/videos'],
+  ['curves', '/curves'],
   ['diagnose', '/diagnose'],
   ['weight', '/weight'],
   ['positioning', '/positioning'],
@@ -64,6 +65,29 @@ export async function captureAll(win: BrowserWindow, outDir: string): Promise<vo
       const bottom = await win.webContents.capturePage()
       fs.writeFileSync(path.join(outDir, '10-dashboard-bottom.png'), bottom.toPNG())
       await win.webContents.executeJavaScript(`window.scrollTo(0, 0)`)
+      await wait(300)
+    }
+
+    // 曲线页：整页依次滚过播放、跳出、完播、留存四张大图
+    if (name === 'curves') {
+      for (const [idx, top] of [
+        [15, 560],
+        [16, 1120],
+        [17, 1700]
+      ] as const) {
+        await win.webContents.executeJavaScript(`(() => {
+          const box = document.querySelector('.content-flow')
+          if (box) box.scrollTop = ${top}
+          return Boolean(box)
+        })()`)
+        await wait(700)
+        fs.writeFileSync(path.join(outDir, `${idx}-curves-scroll.png`), (await win.webContents.capturePage()).toPNG())
+      }
+      await win.webContents.executeJavaScript(`(() => {
+        const box = document.querySelector('.content-flow')
+        if (box) box.scrollTop = 0
+        return Boolean(box)
+      })()`)
       await wait(300)
     }
 
@@ -188,6 +212,16 @@ export async function captureAll(win: BrowserWindow, outDir: string): Promise<vo
     win.webContents.send('navigate', '/compliance')
     await wait(900)
     fs.writeFileSync(path.join(outDir, '33-light-compliance.png'), (await win.webContents.capturePage()).toPNG())
+    win.webContents.send('navigate', '/curves')
+    await wait(1100)
+    fs.writeFileSync(path.join(outDir, '35-light-curves.png'), (await win.webContents.capturePage()).toPNG())
+    await win.webContents.executeJavaScript(`(() => {
+      const box = document.querySelector('.content-flow')
+      if (box) box.scrollTop = 1700
+      return Boolean(box)
+    })()`)
+    await wait(700)
+    fs.writeFileSync(path.join(outDir, '36-light-curves-retention.png'), (await win.webContents.capturePage()).toPNG())
 
     // 切回深色：既验证双向切换，也把用户偏好还原成默认值（截图会写进 localStorage）
     await win.webContents

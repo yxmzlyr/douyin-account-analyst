@@ -7,11 +7,14 @@ import type {
   FunnelReport,
   PositioningResult,
   Profile,
+  SamplePoint,
   Video,
+  VideoCurves,
   VideoDetail,
   WeightResult
 } from '@shared/types'
 import { analyzeFunnel, aggregateFunnel } from '@shared/core/funnel'
+import { buildRetention } from '@shared/core/retention'
 import { computeWeight } from '@shared/core/weight'
 import { classifyGrowth, trackingOf } from '@shared/core/growth'
 import { poolOf, predictRange, positionOf } from '@shared/core/stats'
@@ -21,7 +24,7 @@ import { analyzePositioning } from '@shared/core/positioning'
 import { buildAdvice } from '@shared/core/advisor'
 import { checkCompliance } from '@shared/rules/engine'
 import { buildDemoAccount, buildDemoVideos } from '@shared/demo'
-import { countVideos, createProfile, followerHistorySince, getAccount, getProfile, listProfiles, listVideos, metricsHistory } from './repo'
+import { countVideos, createProfile, curveStats, followerHistorySince, getAccount, getProfile, listProfiles, listVideos, metricsHistory } from './repo'
 import { loadExtraRules, loadSettings } from './store'
 import { DEFAULT_PROFILE_ID, partitionFor } from './config'
 
@@ -149,10 +152,25 @@ export function getBundle(force = false): AnalysisBundle {
     trend: buildTrend(videos)
   }
 
+  const stats = curveStats(profile.id)
   const bundle: AnalysisBundle = {
     profile,
     account,
     videos,
+    sampleCounts: Object.fromEntries(Object.entries(stats).map(([id, v]) => [id, v.samples])),
+    /**
+     * 默认作品：先要有留存率采样（否则跳出与完播两条线是空的），
+     * 再比播放量波动——波动为 0 的作品画出来是一条直线，开门就不该给这条。
+     */
+    curveDefaultId: (() => {
+      const score = (id: string): number => {
+        const s = stats[id]
+        if (!s) return -1
+        return (s.rateSamples >= 2 ? 1_000_000 : 0) + Math.min(s.spread, 99_999) + Math.min(s.samples, 99)
+      }
+      const best = [...videos].sort((a, b) => score(b.awemeId) - score(a.awemeId))[0]
+      return best?.awemeId ?? ''
+    })(),
     predict: predictRange(videos),
     playMedian,
     isDemo,
@@ -194,6 +212,51 @@ export function getVideoDetail(profileId: string, awemeId: string): VideoDetail 
 /** 标题用词分析：只算一次挂到 bundle 上，界面直接读 */
 export function getTitleWords() {
   return analyzeTitleWords(getBundle().videos)
+}
+
+/**
+ * 曲线页的数据：三条走势共用同一批采样，留存曲线由当前指标还原。
+ *
+ * 演示数据不在库里，采样表是空的；这时按发布至今生成一条确定性的演示曲线，
+ * 让页面结构能被完整看到。真实数据永远只读库里真实写入的采样。
+ */
+export function getVideoCurves(profileId: string, awemeId: string): VideoCurves | null {
+  const bundle = getBundle()
+  const video = bundle.videos.find((v) => v.awemeId === awemeId)
+  if (!video) return null
+
+  const samples = bundle.isDemo ? demoSamples(video) : metricsHistory(awemeId)
+  return {
+    videoId: awemeId,
+    samples,
+    retention: buildRetention(video.metrics),
+    isDemo: bundle.isDemo
+  }
+}
+
+/** 演示曲线：从发布到现在的单调增长，形状固定，不随机 */
+function demoSamples(video: Video): SamplePoint[] {
+  const end = Date.now()
+  const start = Math.max(video.publishAt, end - 7 * 86400000)
+  const span = Math.max(86400000, end - start)
+  const n = 8
+  const final = video.metrics
+  const out: SamplePoint[] = []
+  for (let i = 1; i <= n; i += 1) {
+    const t = i / n
+    // 前 40% 拿到大部分播放，剩余长尾：贴近真实短视频的衰减形状
+    const share = 1 - (1 - t) ** 2
+    out.push({
+      capturedAt: Math.round(start + span * t),
+      playCount: Math.round(final.playCount * share),
+      likeCount: Math.round(final.likeCount * share),
+      exit2s: final.exit2s,
+      finish5s: final.finish5s,
+      finishRate: final.finishRate,
+      avgPlaySec: final.avgPlaySec
+    })
+  }
+  return out
 }
 
 export function getGateSummary(videos: Video[]) {

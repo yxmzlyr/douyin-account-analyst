@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import type { VideoDetail } from '@shared/types'
 import { cardsForMetric } from '@shared/knowledge/cards'
 import { api } from '../api'
 import { appState, notify } from '../composables/useApp'
+import { videosUi } from '../state/videosUi'
 import { pct, num, duration, pubTime, dateTime, timeUncertain } from '../utils/format'
 import Icon from './Icon.vue'
 import FunnelBars from './FunnelBars.vue'
-import GrowthChart from './GrowthChart.vue'
 
 const props = withDefaults(defineProps<{ videoId: string | null; inline?: boolean; backLabel?: string }>(), {
   inline: false,
@@ -18,6 +19,16 @@ const emit = defineEmits<{ close: []; 'dirty-change': [dirty: boolean] }>()
 const detail = ref<VideoDetail | null>(null)
 const loading = ref(false)
 const error = ref('')
+const router = useRouter()
+
+/** 曲线信息量比侧栏能放下的大得多，跳独立页看 */
+function openCurves(): void {
+  const id = props.videoId
+  if (!id) return
+  if (dirty.value) saveNotes(true)
+  videosUi.focusId = id
+  void router.push({ name: 'curves', query: { video: id } })
+}
 
 /* ---------------- 复盘记录：本地保存，不上传 ---------------- */
 const notes = ref('')
@@ -220,6 +231,10 @@ defineExpose({ flush, reset, saveNotes, discardNotes, focusNotes })
             <Icon name="chevron" :size="13" />
             {{ backLabel }}
           </button>
+          <button class="btn btn-sm btn-ghost" :disabled="!detail" @click="openCurves">
+            <Icon name="curve" :size="13" />
+            曲线分析
+          </button>
           <button class="btn btn-sm" :disabled="!detail" @click="openOriginal">
             <Icon name="external" :size="13" />
             查看原作品
@@ -389,7 +404,20 @@ defineExpose({ flush, reset, saveNotes, discardNotes, focusNotes })
               <section class="block tight">
                 <h3 class="block-title">播放与点赞走势</h3>
                 <p class="side-text">{{ detail.growth.headline }}</p>
-                <GrowthChart :points="detail.growth.points" />
+                <div class="mini-trend">
+                  <div class="mini-cell">
+                    <span class="t-tiny">当前</span>
+                    <b class="mono">{{ num(detail.video.metrics.playCount) }}</b>
+                  </div>
+                  <div class="mini-cell">
+                    <span class="t-tiny">采样点</span>
+                    <b class="mono">{{ detail.growth.points.length }}</b>
+                  </div>
+                </div>
+                <button class="btn btn-sm curve-link" @click="openCurves">
+                  <Icon name="curve" :size="13" />
+                  查看完整曲线
+                </button>
                 <div class="tracking">
                   <div class="tracking-cell">
                     <span class="t-tiny">T+1</span>
@@ -971,6 +999,38 @@ defineExpose({ flush, reset, saveNotes, discardNotes, focusNotes })
   padding: 7px 9px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
+}
+
+/* 侧栏不再塞图：点这里去独立曲线页看大图 */
+.mini-trend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  margin-top: 8px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.mini-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  background: var(--surface-2);
+}
+
+.mini-cell b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.curve-link {
+  width: 100%;
+  justify-content: center;
+  margin-top: 8px;
 }
 
 .tracking-cell b {

@@ -1,4 +1,4 @@
-import type { AccountInfo, HarvestCapture, Profile, SourceKind, SyncRun, Video, VideoMetrics } from '@shared/types'
+import type { AccountInfo, HarvestCapture, Profile, SamplePoint, SourceKind, SyncRun, Video, VideoMetrics } from '@shared/types'
 import { getDb, pruneRawCaptures } from './db'
 
 const RATE_KEYS = ['exit2s', 'finish5s', 'finishRate', 'coverCtr'] as const
@@ -224,21 +224,60 @@ function latestMetrics(awemeId: string): VideoMetrics | null {
 }
 
 /** 一条作品的指标历史：把每次同步的采样串成时间序列，用来画增长曲线 */
-export function metricsHistory(awemeId: string): { capturedAt: number; playCount: number; likeCount: number }[] {
+export function metricsHistory(awemeId: string): SamplePoint[] {
   const rows = getDb()
     .prepare('SELECT captured_at, data FROM metrics WHERE aweme_id = ? ORDER BY captured_at ASC')
     .all(awemeId) as { captured_at: number; data: string }[]
-  const out: { capturedAt: number; playCount: number; likeCount: number }[] = []
+  const out: SamplePoint[] = []
   for (const r of rows) {
     try {
       const m = JSON.parse(r.data) as VideoMetrics
-      const play = Math.round(Number(m.playCount) || 0)
-      const like = Math.round(Number(m.likeCount) || 0)
       // 同一时刻的重复采样只留最后一个值
       if (out.length && out[out.length - 1].capturedAt === r.captured_at) out.pop()
-      out.push({ capturedAt: r.captured_at, playCount: play, likeCount: like })
+      out.push({
+        capturedAt: r.captured_at,
+        playCount: Math.round(Number(m.playCount) || 0),
+        likeCount: Math.round(Number(m.likeCount) || 0),
+        exit2s: typeof m.exit2s === 'number' ? m.exit2s : null,
+        finish5s: typeof m.finish5s === 'number' ? m.finish5s : null,
+        finishRate: typeof m.finishRate === 'number' ? m.finishRate : null,
+        avgPlaySec: typeof m.avgPlaySec === 'number' ? m.avgPlaySec : null
+      })
     } catch {
       /* 坏行跳过 */
+    }
+  }
+  return out
+}
+
+/** 每条作品的采样覆盖：曲线页用它挑一条真正有曲线可看的作品做默认 */
+export interface CurveStat {
+  samples: number
+  /** 有多少次采样带留存率（2 秒跳出非空） */
+  rateSamples: number
+  /** 播放量最高与最低的差，用来判断面板画出来是不是一条直线 */
+  spread: number
+}
+
+export function curveStats(profileId: string): Record<string, CurveStat> {
+  const rows = getDb()
+    .prepare(
+      `SELECT m.aweme_id AS id,
+              COUNT(*) AS samples,
+              SUM(CASE WHEN json_extract(m.data, '$.exit2s') IS NOT NULL THEN 1 ELSE 0 END) AS rate_samples,
+              MAX(CAST(json_extract(m.data, '$.playCount') AS INTEGER)) -
+              MIN(CAST(json_extract(m.data, '$.playCount') AS INTEGER)) AS spread
+       FROM metrics m JOIN videos v ON v.aweme_id = m.aweme_id
+       WHERE v.profile_id = ?
+       GROUP BY m.aweme_id`
+    )
+    .all(profileId) as unknown as { id: string; samples: number; rate_samples: number; spread: number | null }[]
+  const out: Record<string, CurveStat> = {}
+  for (const r of rows) {
+    out[r.id] = {
+      samples: Number(r.samples) || 0,
+      rateSamples: Number(r.rate_samples) || 0,
+      spread: Math.max(0, Number(r.spread) || 0)
     }
   }
   return out

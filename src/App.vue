@@ -15,6 +15,7 @@ const router = useRouter()
 const NAV = [
   { path: '/', label: '概览', icon: 'dashboard' },
   { path: '/videos', label: '作品', icon: 'video' },
+  { path: '/curves', label: '曲线', icon: 'curve' },
   { path: '/diagnose', label: '诊断', icon: 'pulse' },
   { path: '/weight', label: '权重', icon: 'weight' },
   { path: '/positioning', label: '定位', icon: 'target' },
@@ -407,6 +408,18 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 2px;
   width: 100%;
+  /* 条目变多以后，窗口高度不够时导航自己滚，不能把底部的主题键挤出屏幕 */
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.rail-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.rail-item {
+  flex: none;
 }
 
 .rail-item {

@@ -10,6 +10,7 @@ import type {
   Settings,
   SyncRun,
   VideoDetail,
+  VideoCurves,
   TitleWordReport
 } from '@shared/types'
 
@@ -40,6 +41,7 @@ export const api = {
   bundle: () => call<AnalysisBundle>('app:bundle'),
   meta: () => call<AppMeta>('app:meta'),
   videoDetail: (id: string) => call<VideoDetail | null>('video:detail', id),
+  videoCurves: (id: string) => call<VideoCurves | null>('video:curves', id),
   titleWords: () => call<TitleWordReport>('analysis:title-words'),
   exportExcel: () => call<{ ok: boolean; path?: string; message: string }>('export:excel'),
   saveSettings: (patch: Partial<Settings>) => call<Settings>('settings:save', patch),
