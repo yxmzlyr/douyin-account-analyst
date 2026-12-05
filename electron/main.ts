@@ -19,14 +19,23 @@ import { activeProfile, invalidateCache } from './service'
 const CAPTURE_MODE = process.argv.includes('--capture')
 /** 诊断用：不开界面，直接跑一次同步并记录耗时与抓到的接口 */
 const SYNC_TEST = process.argv.includes('--sync-test')
+/** 诊断用：用本机 mock 服务把读图链路（HTTP→校验→落库）整条跑一遍 */
+const SHOT_TEST = process.argv.includes('--shot-test')
 /** 扫码登录后立刻同步一次，全程写日志：用来把"登录+取数"一次性验证到底 */
 const LOGIN_MODE = process.argv.includes('--login')
 const DATA_DIR_NAME = 'AccountAnalyst'
 
-// 必须在 ready 之前改路径，且使用纯 ASCII 目录名，避免中文路径影响更新与日志
-app.setPath('userData', path.join(app.getPath('appData'), DATA_DIR_NAME))
+/**
+ * 数据目录：
+ * 默认落在 %APPDATA%/AccountAnalyst。带 --data-dir=<路径> 时改用指定目录，
+ * 用来在不碰用户真实数据、也不和已开着的窗口抢缓存的前提下做验收截图。
+ */
+const DATA_DIR_ARG = process.argv.find((a) => a.startsWith('--data-dir='))?.slice('--data-dir='.length) ?? ''
 
-const BYPASS_LOCK = CAPTURE_MODE || SYNC_TEST || LOGIN_MODE
+// 必须在 ready 之前改路径，且使用纯 ASCII 目录名，避免中文路径影响更新与日志
+app.setPath('userData', DATA_DIR_ARG || path.join(app.getPath('appData'), DATA_DIR_NAME))
+
+const BYPASS_LOCK = CAPTURE_MODE || SYNC_TEST || LOGIN_MODE || SHOT_TEST
 
 if (!BYPASS_LOCK && !app.requestSingleInstanceLock()) {
   app.quit()
@@ -89,12 +98,39 @@ if (!BYPASS_LOCK && !app.requestSingleInstanceLock()) {
           `[sync-test] done ${Date.now() - started}ms videos=${res.summary.recognizedVideos} captures=${res.summary.captures} account=${res.summary.recognizedAccount}`
         )
         if (res.account) appendLog(`[sync-test] account=${res.account.nickname}/${res.account.followerCount}`)
+        appendLog(
+          `[sync-test] panels=${res.panels ? `overview ${res.panels.overview.length} 项 / fans ${res.panels.fans.length} 项 / extra ${res.panels.extra?.length ?? 0} 项` : 'none'}`
+        )
         appendLog(`[sync-test] urls=${res.summary.urls.slice(0, 12).join(' | ')}`)
       } catch (err) {
         appendLog(`[sync-test] failed ${err instanceof Error ? err.message : String(err)}`)
       }
       invalidateCache()
       setTimeout(() => app.quit(), 500)
+      return
+    }
+
+    if (SHOT_TEST) {
+      /**
+       * 读图自测：不建窗口、不联网（mock 在本机），跑完打印结果并退出。
+       * 它会临时改写 ai 设置、替换 Key（跑完还原）。为了绝不碰到真实配置，
+       * 必须显式带 --data-dir 指向临时目录，否则直接拒绝。
+       */
+      if (!DATA_DIR_ARG) {
+        appendLog('[shot-test] 拒绝运行：必须带 --data-dir=<临时目录>，避免改动真实配置')
+        console.log('[shot-test] 拒绝运行：请用 npm run check:shot（会自动指向临时目录）')
+        process.exitCode = 1
+        setTimeout(() => app.quit(), 100)
+        return
+      }
+      try {
+        const { runShotTest } = await import('./shot-test')
+        await runShotTest()
+      } catch (err) {
+        appendLog(`[shot-test] 自测异常: ${err instanceof Error ? err.stack : String(err)}`)
+        process.exitCode = 1
+      }
+      setTimeout(() => app.quit(), 200)
       return
     }
 

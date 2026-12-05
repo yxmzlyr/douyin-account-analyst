@@ -10,6 +10,9 @@ dist-app*
 .DS_Store
 .workbuddy
 .secrets
+# 侦察/抓包产物：含目标站数据，绝不入库
+.recon
+*.har
 
 # 安装后的应用副本（NSIS 产物落到项目目录时自动忽略）
 AccountAnalyst/

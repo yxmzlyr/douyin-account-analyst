@@ -1,11 +1,12 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
-import type { DeepCheckRequest, Profile, Settings } from '@shared/types'
+import type { DeepCheckRequest, Profile, Settings, ShotParseRequest } from '@shared/types'
 import { checkText } from '@shared/rules/engine'
 import { activeProfile, getBundle, getTitleWords, getVideoCurves, getVideoDetail, invalidateCache } from './service'
 import {
   clearProfileData,
   countVideos,
   createProfile,
+  latestAccountMetrics,
   listCaptures,
   listProfiles,
   listRuns,
@@ -16,6 +17,7 @@ import { clearLogin, hasLogin, openLoginWindow } from './douyin/session'
 import { openCaptureWindow, runSync } from './douyin/sync'
 import { exportWorkbook } from './export'
 import { deepCheck } from './ai'
+import { deleteShot, parseCurveShot } from './vision'
 import { checkForUpdates, getUpdateStatus, installUpdate } from './updater'
 import { DEFAULT_PROFILE_ID, dbPath, logPath, partitionFor, userDataFile } from './config'
 
@@ -61,6 +63,20 @@ export function registerIpc(): void {
 
   ipcMain.handle('video:detail', (_e, id: string) => getVideoDetail(activeProfile().id, String(id)))
   ipcMain.handle('video:curves', (_e, id: string) => getVideoCurves(activeProfile().id, String(id)))
+
+  // 读图取数：后台截图 → 曲线点。图片只在内存里过一遍，不落盘
+  ipcMain.handle('curve:read-shot', async (_e, req: ShotParseRequest) => {
+    const kind = (['retention', 'play', 'exit2s', 'finish5s'] as const).includes(req?.kind)
+      ? req.kind
+      : 'retention'
+    return parseCurveShot({
+      dataUrl: String(req?.dataUrl ?? ''),
+      videoId: String(req?.videoId ?? ''),
+      kind,
+      durationSec: typeof req?.durationSec === 'number' ? req.durationSec : null
+    })
+  })
+  ipcMain.handle('curve:delete-shot', (_e, id: number) => ({ ok: deleteShot(Number(id) || 0) }))
 
   // 开源工具融合：标题用词分析（segmentit 分词）+ Excel 导出（exceljs）
   ipcMain.handle('analysis:title-words', () => getTitleWords())
@@ -158,7 +174,7 @@ export function registerIpc(): void {
         if (!event.sender.isDestroyed()) event.sender.send('sync:stage', { stage, detail })
       })
       invalidateCache()
-      return { ok: true, summary: res.summary }
+      return { ok: true, summary: res.summary, panels: res.panels }
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err)
       const message =
@@ -170,6 +186,8 @@ export function registerIpc(): void {
       return { ok: false, message }
     }
   })
+
+  ipcMain.handle('account:panels', () => latestAccountMetrics(activeProfile().id))
 
   ipcMain.handle('capture:open', (event) => {
     const win = openCaptureWindow(activeProfile(), (payload) => {

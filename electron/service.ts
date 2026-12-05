@@ -16,6 +16,8 @@ import type {
 import { analyzeFunnel, aggregateFunnel } from '@shared/core/funnel'
 import { buildRetention } from '@shared/core/retention'
 import { computeWeight } from '@shared/core/weight'
+import { buildWeightInput } from '@shared/core/panels'
+import { platformComplianceScore } from '@shared/core/review'
 import { classifyGrowth, trackingOf } from '@shared/core/growth'
 import { poolOf, predictRange, positionOf } from '@shared/core/stats'
 import { reviewTitle } from '@shared/core/title'
@@ -23,8 +25,9 @@ import { analyzeTitleWords } from './titlewords'
 import { analyzePositioning } from '@shared/core/positioning'
 import { buildAdvice } from '@shared/core/advisor'
 import { checkCompliance } from '@shared/rules/engine'
-import { buildDemoAccount, buildDemoVideos } from '@shared/demo'
-import { countVideos, createProfile, curveStats, followerHistorySince, getAccount, getProfile, listProfiles, listVideos, metricsHistory } from './repo'
+import { buildDemoAccount, buildDemoPanels, buildDemoReview, buildDemoVideos } from '@shared/demo'
+import { countVideos, createProfile, curveStats, followerHistorySince, getAccount, getProfile, latestAccountMetrics, latestReviewScan, listProfiles, listVideos, metricsHistory } from './repo'
+import { listShots, shotCounts } from './vision'
 import { loadExtraRules, loadSettings } from './store'
 import { DEFAULT_PROFILE_ID, partitionFor } from './config'
 
@@ -113,14 +116,23 @@ export function getBundle(force = false): AnalysisBundle {
 
   // 权重的样本是账号全部作品，不是"最近 N 条"或近 30 天窗口——
   // 样本一窄，分数就只是那几条的运气，代表不了账号
-  const weight = computeWeight({
-    videos,
-    account,
-    followerGain,
-    windowPlays,
-    verticality: positioning.verticality,
-    complianceScore: compliance.score
-  })
+  // 涨粉/播放优先用创作者中心的面板值（同窗口、平台口径），缺了才退回本地 30 天推算
+  // 合规取两者更严的：平台处罚是事实，本地文案检测是预测
+  const review = isDemo ? (latestReviewScan(profile.id) ?? buildDemoReview(Date.now())) : latestReviewScan(profile.id)
+  const platformScore = platformComplianceScore(review)
+  const complianceScore = platformScore === null ? compliance.score : Math.min(compliance.score, platformScore)
+
+  const weight = computeWeight(
+    buildWeightInput({
+      videos,
+      account,
+      panels: latestAccountMetrics(profile.id),
+      localFollowerGain: followerGain,
+      localWindowPlays: windowPlays,
+      verticality: positioning.verticality,
+      complianceScore
+    })
+  )
 
   // 中位数只用样本充足的作品算：几十播放的新作会把基线拉塌，反而掩盖分发问题
   const playMedian = medianPlayOf(videos.filter((v) => v.metrics.playCount >= 100))
@@ -134,7 +146,8 @@ export function getBundle(force = false): AnalysisBundle {
     weight,
     compliance,
     positioning,
-    worstFunnel: focalFunnel
+    worstFunnel: focalFunnel,
+    review
   })
 
   const todayStart = new Date().setHours(0, 0, 0, 0)
@@ -153,10 +166,16 @@ export function getBundle(force = false): AnalysisBundle {
   }
 
   const stats = curveStats(profile.id)
+  const shots = shotCounts(profile.id)
+  // 演示模式下也得有面板，否则概览页的「搜索入口」在验收时永远是空的
+  const storedPanels = latestAccountMetrics(profile.id)
+  const panels = isDemo ? (storedPanels ?? buildDemoPanels(Date.now())) : storedPanels
   const bundle: AnalysisBundle = {
     profile,
     account,
     videos,
+    panels,
+    review,
     sampleCounts: Object.fromEntries(Object.entries(stats).map(([id, v]) => [id, v.samples])),
     /**
      * 默认作品：先要有留存率采样（否则跳出与完播两条线是空的），
@@ -165,8 +184,13 @@ export function getBundle(force = false): AnalysisBundle {
     curveDefaultId: (() => {
       const score = (id: string): number => {
         const s = stats[id]
-        if (!s) return -1
-        return (s.rateSamples >= 2 ? 1_000_000 : 0) + Math.min(s.spread, 99_999) + Math.min(s.samples, 99)
+        if (!s) return shots[id] ? 100_000 : -1
+        return (
+          (s.rateSamples >= 2 ? 1_000_000 : 0) +
+          Math.min(s.spread, 99_999) +
+          Math.min(s.samples, 99) +
+          Math.min(shots[id] ?? 0, 9) * 1000
+        )
       }
       const best = [...videos].sort((a, b) => score(b.awemeId) - score(a.awemeId))[0]
       return best?.awemeId ?? ''
@@ -230,7 +254,18 @@ export function getVideoCurves(profileId: string, awemeId: string): VideoCurves 
     videoId: awemeId,
     samples,
     retention: buildRetention(video.metrics),
-    isDemo: bundle.isDemo
+    isDemo: bundle.isDemo,
+    shots: bundle.isDemo ? [] : listShots(awemeId),
+    /**
+     * 覆盖率要跟着采样一起给：界面上"这图为什么是空的"必须有据可查。
+     * 例如第一次同步只落一条采样，两条留存率都是 null，那不是绘图失败，
+     * 而是这条作品只被记录过一次——两者在界面上的说法完全不同。
+     */
+    coverage: {
+      samples: samples.length,
+      rateSamples: samples.filter((s) => s.exit2s !== null).length,
+      playSamples: samples.filter((s) => s.playCount > 0).length
+    }
   }
 }
 

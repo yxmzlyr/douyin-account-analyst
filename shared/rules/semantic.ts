@@ -81,6 +81,63 @@ function findPair(
   return best
 }
 
+/**
+ * 绝对化说法的降级词表。
+ *
+ * 只做"把话说小"，不动主语、不动工艺：改写必须长在用户自己那句话上。
+ * 早先的模板是「不说一体成型，说在我们这种壁厚和摆放方式下，开模控制得比较稳」——
+ * 用户讲的是光固化免开模，模板却把他写成了做注塑的人，主体整个被换掉。
+ * 所以这里只允许替换用户原句里已有的词，一个原文没有的名词都不许进来。
+ */
+const HEDGE: Record<string, string> = {
+  '分毫不差': '差别不大',
+  '严丝合缝': '装得进去',
+  百分百: '多数情况下',
+  '100%': '多数情况下',
+  绝不: '很少',
+  永不: '极少',
+  完全: '基本',
+  彻底: '大体上',
+  根本: '基本上',
+  保证: '尽量',
+  确保: '尽量',
+  绝对: '比较',
+  任何: '大多数',
+  都能: '一般能',
+  都可以: '一般可以',
+  不用加: '基本不用加',
+  不用: '基本不用',
+  无需: '基本不需要',
+  替代: '在部分场景下代替',
+  省掉: '减少了',
+  一定: '通常'
+}
+
+const HEDGE_RE = new RegExp(
+  Object.keys(HEDGE)
+    .sort((a, b) => b.length - a.length)
+    .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|'),
+  'g'
+)
+
+/**
+ * 把一句话里的绝对化说法降级。
+ *
+ * 两个坑都要处理：
+ *   1. replace 之后的结果不能被同一条正则再匹配一次；
+ *   2. 相邻的两个词可能各自被降级，接成"基本基本不用加"——
+ *      "完全"换成"基本"、"不用加"换成"基本不用加"，两段正好挨着。
+ * 第 2 种用收尾清理兜住：连续重复的程度副词只留一个。
+ * 改写建议本身读不通，比不改还糟，所以这里宁可多一道。
+ */
+function soften(sentence: string): string {
+  return sentence
+    .replace(HEDGE_RE, (m) => HEDGE[m] ?? m)
+    .replace(/(基本|大体|大概|比较|多数情况下|大多数|通常|一般)\1+/g, '$1')
+    .replace(/(?:基本){2,}/g, '基本')
+}
+
 /** 1. 共现：人群/部位 × 结果 */
 function detectCooccurrence(text: string, trackId: TrackId): SemanticRaw[] {
   const track = trackOf(trackId)
@@ -105,6 +162,9 @@ function detectCooccurrence(text: string, trackId: TrackId): SemanticRaw[] {
       ? track.assertion.filter((w) => s.text.includes(w)).slice(0, 2)
       : []
 
+    const hedged = soften(s.text)
+    const changed = hedged !== s.text
+
     out.push({
       id: `sem-cooc-${track.id}`,
       name: `${pair.a} × ${pair.b}`,
@@ -115,10 +175,17 @@ function detectCooccurrence(text: string, trackId: TrackId): SemanticRaw[] {
       excerpt: s.text.length > 60 ? `${s.text.slice(0, 58)}…` : s.text,
       explain: track.verdict,
       basis: '参考《广告法》第二十八条：不得对商品性能、功能、效果作引人误解的宣传；平台审核按语义判定，不只看词面',
+      /**
+       * 改写必须长在用户原句上。
+       * 模板只能做两件事：把绝对化说法换小、把结论改成带条件的描述；
+       * 主语、工艺、材料一律沿用原文——用户讲光固化，建议里就不能冒出注塑。
+       */
       rewrite:
         track.gate === 'must'
-          ? `把结果收回到"我做了什么"：不说"${pair.a}${pair.b}"，说"我在${pair.a}这件事上做了三个月，这是记录"。`
-          : `把结论改成条件：不说"${pair.b}"，说"在我们这种壁厚和摆放方式下，${pair.a}控制得比较稳"。`,
+          ? `把结论收回到"我做了什么"：不写"${pair.a}${pair.b}"这种对别人也成立的结论，写"我在${pair.a}上试了多久、这次的结果是什么"。`
+          : changed
+            ? `把断言换小，主语和工艺都不动：「${hedged}」`
+            : `这句里没有绝对化词，问题在"结论下得太满"。前面补一句适用范围（什么材料、什么壁厚、哪台机器），结论就能留着：在本机这个参数下，后半句照原样说。`,
       evidence: [pair.a, pair.b, ...assertionHit]
     })
   }

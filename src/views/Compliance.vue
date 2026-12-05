@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { RiskGate, Severity, TrackId } from '@shared/types'
+import { useRouter } from 'vue-router'
+import type { RiskGate, ReviewKind, Severity, TrackId } from '@shared/types'
 import { TRACK_LIST } from '@shared/rules/profiles'
 import { appState, notify, refresh, refreshMeta } from '../composables/useApp'
+import { videosUi } from '../state/videosUi'
 import { api } from '../api'
 import { SEVERITY_TAG } from '../utils/format'
 import {
@@ -20,8 +22,40 @@ import Empty from '../components/Empty.vue'
 import Icon from '../components/Icon.vue'
 import ReadingOrder from '../components/ReadingOrder.vue'
 import { judgeExpertise } from '@shared/core/expertise'
+import { reviewVerdict } from '@shared/core/review'
 
 const report = computed(() => appState.bundle?.compliance ?? null)
+
+/** 平台侧的处罚记录：比本地文案检测更有说服力，单独一行放在页首 */
+const review = computed(() => appState.bundle?.review ?? null)
+const reviewText = computed(() => (review.value ? reviewVerdict(review.value) : ''))
+
+/** 明细默认收起：多数账号是 0 条，不该常驻占版面 */
+const showItems = ref(false)
+
+const KIND_LABEL: Record<ReviewKind, string> = {
+  deleted: '已删除',
+  prohibited: '禁止推荐',
+  abnormal: '限流',
+  warn: '风险提示',
+  reviewing: '审核中'
+}
+
+/** 排序按后果严重度，不按时间——先看最狠的那条 */
+const KIND_ORDER: Record<ReviewKind, number> = { deleted: 0, prohibited: 1, abnormal: 2, warn: 3, reviewing: 4 }
+
+const reviewItems = computed(() =>
+  [...(review.value?.items ?? [])].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
+)
+
+/** 明细里能对上本地作品的，给一个「查看」入口 */
+const localIds = computed(() => new Set((appState.bundle?.videos ?? []).map((v) => v.awemeId)))
+const router = useRouter()
+
+function openVideo(id: string): void {
+  videosUi.focusId = id
+  void router.push({ name: 'videos' })
+}
 const tier = ref<'all' | Severity>('all')
 /** 闸门筛选：必须改 / 影响推流。与严重度并存，不是替换 */
 const gate = ref<'all' | RiskGate>('all')
@@ -103,6 +137,34 @@ const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpe
       ]"
       note="只查风险"
     />
+
+    <p v-if="review" class="platform-line">
+      <span class="platform-dot" :data-bad="review.deleted + review.prohibited + review.abnormal > 0" />
+      <span class="platform-label">平台审核</span>
+      {{ reviewText }}
+      <span v-if="review.reviewing" class="platform-sub">· {{ review.reviewing }} 条审核中不计入违规</span>
+    </p>
+
+    <div v-if="review && reviewItems.length" class="review-block">
+      <button class="review-toggle" :aria-expanded="showItems" @click="showItems = !showItems">
+        <span class="review-caret">{{ showItems ? '▾' : '▸' }}</span>
+        {{ showItems ? '收起明细' : `展开明细（${reviewItems.length} 条）` }}
+      </button>
+
+      <ul v-if="showItems" class="review-list">
+        <li v-for="it in reviewItems" :key="it.id" class="review-row">
+          <span class="review-kind" :data-kind="it.kind">{{ KIND_LABEL[it.kind] }}</span>
+          <span class="review-main">
+            <span class="review-title">{{ it.title || '（无标题）' }}</span>
+            <span v-if="it.reason" class="review-reason">{{ it.reason }}</span>
+          </span>
+          <button v-if="localIds.has(it.id)" class="review-go" @click="openVideo(it.id)">查看</button>
+        </li>
+        <li v-if="reviewItems.length >= 40" class="review-more">
+          明细只保留最近 40 条，共 {{ review.total }} 条作品
+        </li>
+      </ul>
+    </div>
 
     <div class="grid-top">
       <Panel :padded="true">
@@ -986,5 +1048,144 @@ const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpe
   margin-top: 9px;
   line-height: 1.7;
   color: var(--muted);
+}
+
+/* 平台侧记录：一行事实，不参与下面的风险分级 */
+.platform-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 14px 0 18px;
+  padding: 9px 14px;
+  border-left: 2px solid var(--line);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+.platform-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  flex: none;
+}
+
+.platform-dot[data-bad='true'] {
+  background: var(--bad, #b5342a);
+}
+
+.platform-label {
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.platform-sub {
+  color: var(--ink-3);
+}
+
+/* 明细：默认收起，展开后行高与作品列表一致，靠左侧色标区分后果 */
+.review-block {
+  margin: -6px 0 18px;
+}
+
+.review-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.review-caret {
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ink-3);
+}
+
+.review-toggle:hover,
+.review-toggle:hover .review-caret {
+  color: var(--ink-1);
+}
+
+.review-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.review-row {
+  display: grid;
+  grid-template-columns: 72px 1fr 44px;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.review-kind {
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  color: var(--ink-2);
+}
+
+.review-kind[data-kind='deleted'],
+.review-kind[data-kind='prohibited'] {
+  color: var(--bad, #b5342a);
+}
+
+.review-kind[data-kind='abnormal'] {
+  color: var(--warn, #b07a12);
+}
+
+.review-kind[data-kind='reviewing'] {
+  color: var(--ink-3);
+}
+
+.review-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.review-title {
+  font-size: 13px;
+  color: var(--ink-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-reason {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.review-go {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  cursor: pointer;
+  text-align: right;
+}
+
+.review-go:hover {
+  color: var(--accent);
+}
+
+.review-more {
+  padding: 9px 2px;
+  font-size: 11.5px;
+  color: var(--ink-3);
 }
 </style>

@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { VideoCurves } from '@shared/types'
-import { appState } from '../composables/useApp'
+import type { CurvesShot, ShotKind, VideoCurves } from '@shared/types'
+import { appState, notify } from '../composables/useApp'
 import { api } from '../api'
 import { videosUi } from '../state/videosUi'
 import { num, pct } from '../utils/format'
 import { benchmarkFor } from '@shared/core/benchmarks'
 import { sampleRetention } from '@shared/core/retention'
+import { confidenceLabel, describeReadout } from '@shared/core/readout'
 import Icon from '../components/Icon.vue'
 import CurveChart from '../components/CurveChart.vue'
+import ShotInput from '../components/ShotInput.vue'
 import type { CurveSeries } from '../components/curve'
 
 /**
@@ -18,6 +20,11 @@ import type { CurveSeries } from '../components/curve'
  * 复盘台右栏只有 300px，走势图挤在那里只能看"有没有涨"；
  * 播放、跳出、完播三条线各自的变化节奏才是判断该改开头还是该改选题的依据，
  * 所以单独开一页，给足高度。
+ *
+ * 两条互不替代的证据并存：
+ *   1. 接口采样（每次同步一个点）——可靠，但第一天只有一个点，画不成线；
+ *   2. 后台截图读数（读图得到）——能补出逐秒与逐日的形状，但可能读错，必须标注。
+ * 前者是"我们的记录"，后者是"平台的图上写的"，界面上分开画、分开说。
  */
 const route = useRoute()
 const router = useRouter()
@@ -136,6 +143,13 @@ const retentionLabels = computed(() =>
   retention.value.map((p) => (p.sec >= 60 ? `${Math.round(p.sec / 6) / 10}分` : `${Math.round(p.sec)}s`))
 )
 
+/** 最近一次留存读数（同类型取最新一条） */
+function latestShot(kind: ShotKind): CurvesShot | null {
+  return (curves.value?.shots ?? []).find((s) => s.kind === kind) ?? null
+}
+
+const retentionShot = computed(() => latestShot('retention'))
+
 const retentionSeries = computed<CurveSeries[]>(() => {
   const list = retention.value
   const anchors = curves.value?.retention.anchors ?? []
@@ -161,13 +175,119 @@ const retentionSeries = computed<CurveSeries[]>(() => {
   return out
 })
 
+/** 有读图结果时，把读数与推算叠在同一张坐标里对比 */
+const retentionMerged = computed(() => {
+  const shot = retentionShot.value
+  if (!shot || !retention.value.length) return null
+  const endSec = Math.max(retention.value[retention.value.length - 1].sec, shot.points[shot.points.length - 1]?.x ?? 0)
+  const total = 96
+  const labelsMerged: string[] = []
+  for (let i = 0; i <= total; i += 1) {
+    const sec = (endSec * i) / total
+    labelsMerged.push(sec >= 60 ? `${Math.round(sec / 6) / 10}分` : `${Math.round(sec)}s`)
+  }
+  const derived = labelsMerged.map((_, i) => {
+    const sec = (endSec * i) / total
+    let best = retention.value[0]
+    for (const p of retention.value) if (Math.abs(p.sec - sec) < Math.abs(best.sec - sec)) best = p
+    return best.keep
+  })
+  const read = labelsMerged.map((_, i) => {
+    const sec = (endSec * i) / total
+    const pts = shot.points
+    if (!pts.length) return null
+    if (sec < pts[0].x - 0.01 || sec > pts[pts.length - 1].x + 0.01) return null
+    for (let k = 1; k < pts.length; k += 1) {
+      if (sec <= pts[k].x) {
+        const a = pts[k - 1]
+        const b = pts[k]
+        const span = b.x - a.x || 1
+        return a.v + ((b.v - a.v) * (sec - a.x)) / span
+      }
+    }
+    return pts[pts.length - 1].v
+  })
+  return {
+    labels: labelsMerged,
+    series: [
+      { label: '按接口口径推算', data: derived, tone: 'accent', dash: true },
+      { label: '后台截图读数', data: read, tone: 'signal' }
+    ] as CurveSeries[]
+  }
+})
+
 const drops = computed(() => curves.value?.retention.drops ?? [])
 
 const sampleCount = computed(() => curves.value?.samples.length ?? 0)
+const coverage = computed(() => curves.value?.coverage ?? { samples: 0, rateSamples: 0, playSamples: 0 })
+
+/**
+ * "第一天"的判断：只有一次采样，就谈不上走势。
+ * 这时页面该做的是：把这一次的值完整呈现（单点图 + 当前值），
+ * 并明确告诉用户"再同步一次才会有线"，而不是给四张空图。
+ */
+const singlePoint = computed(() => sampleCount.value === 1)
+const noSamples = computed(() => sampleCount.value === 0)
 
 /** 留存率不是每次同步都有：没有值的采样画出来是空的，要直说，而不是让图自己空着 */
 const hasExit = computed(() => (curves.value?.samples ?? []).some((s) => s.exit2s !== null))
 const hasFinish = computed(() => (curves.value?.samples ?? []).some((s) => s.finish5s !== null))
+
+/**
+ * 线从第几次采样开始。
+ *
+ * 早期同步只落播放量、留存率那一趟没成功，于是图上左边是一大片空白——
+ * 用户不知道那段"本来就没数"还是"画失败了"。这里把起点找出来，
+ * 在图上直接说清"线从哪一次同步开始有值、前面几次缺什么"。
+ */
+function firstIndexWith(key: 'exit2s' | 'finish5s'): number {
+  return (curves.value?.samples ?? []).findIndex((s) => s[key] !== null)
+}
+
+const exitStart = computed(() => firstIndexWith('exit2s'))
+const finishStart = computed(() => firstIndexWith('finish5s'))
+
+const exitGapNote = computed(() => {
+  const list = curves.value?.samples ?? []
+  const i = exitStart.value
+  if (i <= 0 || i >= list.length) return ''
+  return `前 ${i} 次同步没记到 2 秒跳出率（${sampleLabel(list[0].capturedAt)} 到 ${sampleLabel(list[i - 1].capturedAt)}），所以线从 ${sampleLabel(list[i].capturedAt)} 才开始。那段留白不是画丢了，是当时确实没采到这个数。`
+})
+
+const finishGapNote = computed(() => {
+  const list = curves.value?.samples ?? []
+  const i = finishStart.value
+  if (i <= 0 || i >= list.length) return ''
+  return `前 ${i} 次同步没记到 5 秒完播率（${sampleLabel(list[0].capturedAt)} 到 ${sampleLabel(list[i - 1].capturedAt)}），线从 ${sampleLabel(list[i].capturedAt)} 开始。`
+})
+
+/** 单点时纵轴要留白：只有一个值，刻度压在同一个数上会看不出高低 */
+const singleExitSeries = computed<CurveSeries[]>(() => {
+  const m = video.value?.metrics
+  if (!m || m.exit2s === null) return []
+  return [
+    { label: '2 秒跳出率（当前值）', data: [m.exit2s], tone: 'signal', pointsOnly: true },
+    { label: `健康线 ${pct(benchmarks.value.exit2sHealthy, 0)}`, data: [benchmarks.value.exit2sHealthy], tone: 'muted', pointsOnly: true }
+  ]
+})
+
+const singleFinishSeries = computed<CurveSeries[]>(() => {
+  const m = video.value?.metrics
+  if (!m || m.finish5s === null) return []
+  return [
+    { label: '5 秒完播率（当前值）', data: [m.finish5s], tone: 'good', pointsOnly: true },
+    { label: `健康线 ${pct(benchmarks.value.finish5sHealthy, 0)}`, data: [benchmarks.value.finish5sHealthy], tone: 'muted', pointsOnly: true }
+  ]
+})
+
+const singlePlaySeries = computed<CurveSeries[]>(() => {
+  const s = curves.value?.samples?.[0]
+  if (!s) return []
+  return [
+    { label: '播放量（当前值）', data: [s.playCount], tone: 'ink', pointsOnly: true },
+    { label: '点赞（当前值）', data: [s.likeCount], tone: 'accent', pointsOnly: true, axis: 'y1' }
+  ]
+})
 
 function dropPct(v: number): string {
   return `${(v * 100).toFixed(1)}pt`
@@ -188,6 +308,74 @@ function openDetail(): void {
   if (!selectedId.value) return
   videosUi.focusId = selectedId.value
   void router.push({ name: 'videos' })
+}
+
+/* ---------------- 读图取数 ---------------- */
+
+const reading = ref<ShotKind | ''>('')
+const aiReady = computed(() => Boolean(appState.meta?.settings.ai.enabled && appState.meta?.settings.ai.hasKey))
+
+const SHOT_PANELS: { kind: ShotKind; label: string; hint: string }[] = [
+  {
+    kind: 'retention',
+    label: '观众留存曲线',
+    hint: '数据后台「作品数据 → 观众留存/播放完成度」那张图。截完整图表区域，含纵轴刻度。'
+  },
+  {
+    kind: 'play',
+    label: '播放量走势',
+    hint: '数据中心的播放量趋势图。横轴日期要带年份，否则无法定位到具体哪天。'
+  },
+  {
+    kind: 'exit2s',
+    label: '2 秒跳出率走势',
+    hint: '同上，截跳出率那张。纵轴刻度一起截进来，否则只能得到比例。'
+  },
+  {
+    kind: 'finish5s',
+    label: '5 秒完播率走势',
+    hint: '同上，截完播率那张。一张图一条线，不要多条叠在一起。'
+  }
+]
+
+async function readShot(kind: ShotKind, dataUrl: string): Promise<void> {
+  if (!selectedId.value || reading.value) return
+  reading.value = kind
+  try {
+    const res = await api.readShot({
+      dataUrl,
+      videoId: selectedId.value,
+      kind,
+      durationSec: video.value?.metrics.durationSec ?? null,
+      playMax: video.value?.metrics.playCount ?? null
+    })
+    notify(res.message)
+    if (res.ok) await load(selectedId.value)
+  } catch (err) {
+    notify(err instanceof Error ? err.message : '读图失败')
+  } finally {
+    reading.value = ''
+  }
+}
+
+async function removeShot(id: number): Promise<void> {
+  await api.deleteShot(id)
+  if (selectedId.value) await load(selectedId.value)
+}
+
+const shotList = computed(() => curves.value?.shots ?? [])
+
+function shotTime(ts: number): string {
+  const d = new Date(ts)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+const KIND_NAME: Record<ShotKind, string> = {
+  retention: '留存曲线',
+  play: '播放量',
+  exit2s: '2 秒跳出',
+  finish5s: '5 秒完播'
 }
 </script>
 
@@ -230,8 +418,78 @@ function openDetail(): void {
         当前是演示数据：曲线按固定的演示形状生成，真实同步后替换为实际采样。
       </p>
 
+      <!-- 第一天：只有一次采样。不摆四张空图，先把这一次说清楚 -->
+      <section v-if="singlePoint || noSamples" class="card block first-day">
+        <header class="block-head">
+          <div>
+            <h2 class="block-title">{{ noSamples ? '这条还没有采样' : '第一次同步：还没有走势' }}</h2>
+            <p class="block-desc">
+              {{
+                noSamples
+                  ? '同步一次就会记下第一个点。曲线要两个点以上才连得起来。'
+                  : '平台每天累计播放，我们每次同步记一个点。现在只有 1 个点，所以下面是"当前值"而不是折线——再同步一次（或明天自动同步）就会变成走势。'
+              }}
+            </p>
+          </div>
+          <span class="tag tag-warn">{{ sampleCount }} 次采样</span>
+        </header>
+
+        <div v-if="sampleCount" class="first-grid">
+          <div class="first-cell">
+            <p class="cell-title">播放 / 点赞 · 当前值</p>
+            <CurveChart :labels="['刚刚']" :series="singlePlaySeries" :height="150" format="num" format1="num" />
+          </div>
+          <div class="first-cell">
+            <p class="cell-title">2 秒跳出率 · 当前值</p>
+            <CurveChart
+              v-if="singleExitSeries.length"
+              :labels="['刚刚']"
+              :series="singleExitSeries"
+              :height="150"
+              format="pct"
+              empty-text="这条没采到 2 秒跳出率"
+            />
+            <p v-else class="cell-empty">
+              这次同步没拿到 2 秒跳出率。它来自 item_analysis 那条接口，深度采集失败时就是空的——
+              可以到「数据源」重同步，或直接在下面用截图补上。
+            </p>
+          </div>
+          <div class="first-cell">
+            <p class="cell-title">5 秒完播率 · 当前值</p>
+            <CurveChart
+              v-if="singleFinishSeries.length"
+              :labels="['刚刚']"
+              :series="singleFinishSeries"
+              :height="150"
+              format="pct"
+              :y-max="1"
+              empty-text="这条没采到 5 秒完播率"
+            />
+            <p v-else class="cell-empty">这次同步没拿到 5 秒完播率，原因同上。</p>
+          </div>
+        </div>
+
+        <div class="first-shot">
+          <p class="cell-title">想现在就看到曲线？把后台的图读进来</p>
+          <div class="shot-grid">
+            <ShotInput
+              v-for="p in SHOT_PANELS"
+              :key="p.kind"
+              :kind="p.kind"
+              :label="p.label"
+              :hint="p.hint"
+              :ready="aiReady"
+              :busy="reading === p.kind"
+              :disabled="Boolean(reading) || !selectedId"
+              @read="(url) => readShot(p.kind, url)"
+              @paste-error="notify"
+            />
+          </div>
+        </div>
+      </section>
+
       <!-- 01 播放量 -->
-      <section class="card block">
+      <section v-if="!singlePoint && !noSamples" class="card block">
         <header class="block-head">
           <div>
             <h2 class="block-title">01 · 播放量走势</h2>
@@ -246,11 +504,10 @@ function openDetail(): void {
           format="num"
           empty-text="还没有采样点，同步一次后开始记录"
         />
-        <p v-if="sampleCount === 1" class="hint-line">只有 1 个采样点，再同步一次才能连成线。</p>
       </section>
 
       <!-- 02 跳出率 -->
-      <section class="card block">
+      <section v-if="!singlePoint && !noSamples" class="card block">
         <header class="block-head">
           <div>
             <h2 class="block-title">02 · 2 秒跳出率</h2>
@@ -265,13 +522,14 @@ function openDetail(): void {
           format="pct"
           empty-text="还没有 2 秒跳出率的采样"
         />
-        <p v-if="sampleCount && !hasExit" class="hint-line">
+        <p v-if="exitGapNote" class="hint-line gap">{{ exitGapNote }}</p>
+        <p v-else-if="sampleCount && !hasExit" class="hint-line">
           这 {{ sampleCount }} 次采样都没带 2 秒跳出率。留存率只在深度采集成功时才有，下一次同步后这里会补上。
         </p>
       </section>
 
       <!-- 03 完播率 -->
-      <section class="card block">
+      <section v-if="!singlePoint && !noSamples" class="card block">
         <header class="block-head">
           <div>
             <h2 class="block-title">03 · 5 秒完播率</h2>
@@ -287,7 +545,8 @@ function openDetail(): void {
           :y-max="1"
           empty-text="还没有 5 秒完播率的采样"
         />
-        <p v-if="sampleCount && !hasFinish" class="hint-line">
+        <p v-if="finishGapNote" class="hint-line gap">{{ finishGapNote }}</p>
+        <p v-else-if="sampleCount && !hasFinish" class="hint-line">
           这 {{ sampleCount }} 次采样都没带 5 秒完播率。留存率只在深度采集成功时才有，下一次同步后这里会补上。
         </p>
       </section>
@@ -330,9 +589,63 @@ function openDetail(): void {
           </div>
         </div>
         <p v-else class="hint-line">这条作品的留存节点不够（缺 2 秒跳出或 5 秒完播），画不出曲线。等后台回填后再同步一次。</p>
+
+        <!-- 读图：把后台那张图读成一条真实曲线，与上面的推算并排核对 -->
+        <div class="read-block">
+          <div class="read-head">
+            <span class="cell-title">后台截图读数</span>
+            <span class="t-tiny">
+              {{
+                retentionShot
+                  ? `${describeReadout('retention', retentionShot.points)} · ${confidenceLabel(retentionShot.confidence)}`
+                  : '没有读过图。接口没有逐秒留存，只能从截图里读。'
+              }}
+            </span>
+          </div>
+          <ShotInput
+            kind="retention"
+            label="观众留存曲线"
+            :hint="SHOT_PANELS[0].hint"
+            :ready="aiReady"
+            :busy="reading === 'retention'"
+            :disabled="Boolean(reading) || !selectedId"
+            @read="(url) => readShot('retention', url)"
+            @paste-error="notify"
+          />
+          <div v-if="retentionMerged" class="merged">
+            <CurveChart :labels="retentionMerged.labels" :series="retentionMerged.series" :height="330" format="pct" :y-max="1" />
+            <p class="t-tiny merged-note">
+              两条线的差距就是"推算错在哪"：贴着走说明按平均播放反推的形状可用；差得远说明台后那条曲线中段另有拐点，以后以读数为准。
+            </p>
+          </div>
+        </div>
       </section>
 
-      <!-- 05 采样明细 -->
+      <!-- 05 读图记录 -->
+      <section v-if="shotList.length" class="card block">
+        <header class="block-head">
+          <div>
+            <h2 class="block-title">读图记录</h2>
+            <p class="block-desc">每张截图只存读数与图片指纹，原图不落盘。读数有修正时一并列出，方便你核对。</p>
+          </div>
+          <span class="tag">{{ shotList.length }} 张</span>
+        </header>
+        <div class="shot-list">
+          <div v-for="s in shotList" :key="s.id" class="shot-row">
+            <div class="shot-main">
+              <span class="shot-kind">{{ KIND_NAME[s.kind] }}</span>
+              <span class="mono t-tiny">{{ shotTime(s.capturedAt) }}</span>
+              <span class="t-tiny">{{ describeReadout(s.kind, s.points) }}</span>
+              <span class="t-tiny shot-conf">{{ confidenceLabel(s.confidence) }}</span>
+            </div>
+            <p v-if="s.note" class="t-tiny shot-note">{{ s.note }}</p>
+            <p v-if="s.repairs.length" class="t-tiny shot-repair">修正：{{ s.repairs.join('，') }}</p>
+            <button class="btn btn-xs shot-del" @click="removeShot(s.id)">删除</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 06 采样明细 -->
       <section v-if="curves && sampleCount" class="card block">
         <header class="block-head">
           <div>
@@ -481,11 +794,89 @@ function openDetail(): void {
   color: var(--muted);
 }
 
+/* 缺数说明要点出来：用户看到大片空白第一反应是"图坏了" */
+.hint-line.gap {
+  padding: 8px 11px;
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-radius: var(--radius);
+  line-height: 1.7;
+}
+
+/* 第一天：三个当前值并排，高度压到 150，不占满一屏 */
+.first-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.first-cell {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.cell-title {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.cell-empty {
+  padding: 22px 0;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.first-shot {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.shot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+
 .retention-wrap {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
   gap: 20px;
   align-items: start;
+}
+
+.read-block {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.read-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+
+.read-head .t-tiny {
+  color: var(--muted);
+}
+
+.merged {
+  margin-top: 14px;
+}
+
+.merged-note {
+  margin-top: 8px;
+  line-height: 1.7;
+  color: var(--muted);
 }
 
 .drops {
@@ -565,6 +956,62 @@ function openDetail(): void {
   line-height: 1.6;
 }
 
+/* 读图记录 */
+.shot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.shot-row {
+  position: relative;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+
+.shot-row:first-child {
+  border-top: 0;
+}
+
+.shot-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+  padding-right: 56px;
+}
+
+.shot-kind {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.shot-conf {
+  color: var(--muted);
+}
+
+.shot-note,
+.shot-repair {
+  margin-top: 4px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.shot-repair {
+  color: var(--warn);
+}
+
+.shot-del {
+  position: absolute;
+  top: 10px;
+  right: 0;
+}
+
+.btn-xs {
+  padding: 3px 9px;
+  font-size: 11.5px;
+}
+
 /* 明细表：固定列宽，数字右对齐，方便上下对比 */
 .table {
   border: 1px solid var(--line);
@@ -618,8 +1065,16 @@ function openDetail(): void {
   color: var(--muted);
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1180px) {
   .retention-wrap {
+    grid-template-columns: 1fr;
+  }
+
+  .first-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shot-grid {
     grid-template-columns: 1fr;
   }
 

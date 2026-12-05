@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 
 export type SortKey = 'new' | 'play' | 'finish' | 'exit'
-export type FilterKey = 'all' | 'good' | 'warn'
+export type FilterKey = 'all' | 'good' | 'warn' | 'limit'
 
 /**
  * 概览 ↔ 诊断之间的界面状态。

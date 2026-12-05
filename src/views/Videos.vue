@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { appState } from '../composables/useApp'
-import type { Video } from '@shared/types'
+import type { ReviewKind, Video } from '@shared/types'
 import { num } from '../utils/format'
 import { benchmarkFor } from '@shared/core/benchmarks'
 import Icon from '../components/Icon.vue'
@@ -65,17 +65,47 @@ function needsReview(v: Video): boolean {
   return ['warn', 'bad'].includes(finishLevel(v)) || ['warn', 'bad'].includes(exitLevel(v))
 }
 
+/**
+ * 平台侧被处理过的作品：有这条标记，分数好坏都是次要的——
+ * 内容再好，被限流就是没有分发。
+ */
+const limitMap = computed(() => {
+  const map = new Map<string, ReviewKind>()
+  for (const it of appState.bundle?.review?.items ?? []) map.set(it.id, it.kind)
+  return map
+})
+
+/** 审核中是"还没结论"，不算被限——它照样有分发，只是状态未定 */
+function limitedKind(kind: ReviewKind | undefined): boolean {
+  return Boolean(kind) && kind !== 'reviewing'
+}
+
 const counts = computed(() => ({
   all: videos.value.length,
   good: videos.value.filter((v) => ['good', 'ok'].includes(finishLevel(v))).length,
-  warn: videos.value.filter(needsReview).length
+  warn: videos.value.filter(needsReview).length,
+  limit: videos.value.filter((v) => limitedKind(limitMap.value.get(v.awemeId))).length
 }))
+
+const LIMIT_LABEL: Record<ReviewKind, string> = {
+  deleted: '已删除',
+  prohibited: '禁推',
+  abnormal: '限流',
+  warn: '提示',
+  reviewing: '审核中'
+}
+
+function limitOf(v: Video): string | null {
+  const kind = limitMap.value.get(v.awemeId)
+  return kind ? LIMIT_LABEL[kind] : null
+}
 
 const rows = computed(() => {
   const q = videosUi.query.trim()
   let list = videos.value.filter((v) => (q ? v.title.includes(q) || v.tags.some((t) => t.includes(q)) : true))
   if (videosUi.filter === 'good') list = list.filter((v) => ['good', 'ok'].includes(finishLevel(v)))
   if (videosUi.filter === 'warn') list = list.filter(needsReview)
+  if (videosUi.filter === 'limit') list = list.filter((v) => limitedKind(limitMap.value.get(v.awemeId)))
   const sorted = [...list]
   if (videosUi.sort === 'new') sorted.sort((a, b) => b.publishAt - a.publishAt)
   if (videosUi.sort === 'play') sorted.sort((a, b) => b.metrics.playCount - a.metrics.playCount)
@@ -196,6 +226,14 @@ onMounted(() => window.addEventListener('keydown', onKey))
           <button class="seg-btn" :class="{ on: videosUi.filter === 'warn' }" @click="videosUi.filter = 'warn'">
             需关注 <span class="num">{{ counts.warn }}</span>
           </button>
+          <button
+            v-if="counts.limit"
+            class="seg-btn"
+            :class="{ on: videosUi.filter === 'limit' }"
+            @click="videosUi.filter = 'limit'"
+          >
+            被限 <span class="num">{{ counts.limit }}</span>
+          </button>
           <button class="seg-btn" :class="{ on: videosUi.filter === 'good' }" @click="videosUi.filter = 'good'">
             达标 <span class="num">{{ counts.good }}</span>
           </button>
@@ -212,6 +250,7 @@ onMounted(() => window.addEventListener('keydown', onKey))
         >
           <span class="item-title">{{ v.title }}</span>
           <span class="item-meta">
+            <span v-if="limitOf(v)" class="limit-tag" :data-kind="limitMap.get(v.awemeId)">{{ limitOf(v) }}</span>
             <span class="plays num">{{ num(v.metrics.playCount) }}</span>
             <span class="dot-sep">·</span>
             <span class="flag" :data-low="needsReview(v)">{{ rowFlag(v) }}</span>
@@ -420,6 +459,30 @@ onMounted(() => window.addEventListener('keydown', onKey))
 
 .flag[data-low='true'] {
   color: var(--signal);
+}
+
+/* 平台侧处理标记：比"需关注"更硬的事实，给它一个块状底 */
+.limit-tag {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 2px;
+  font-size: 10px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: var(--muted);
+}
+
+.limit-tag[data-kind='deleted'],
+.limit-tag[data-kind='prohibited'],
+.limit-tag[data-kind='abnormal'] {
+  background: var(--signal);
+}
+
+.limit-tag[data-kind='reviewing'] {
+  background: transparent;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .list-empty {

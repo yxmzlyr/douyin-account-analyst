@@ -1,4 +1,4 @@
-import type { AccountInfo, Video, VideoMetrics } from './types'
+import type { AccountInfo, AccountPanels, AggMetric, ReviewScan, Video, VideoMetrics } from './types'
 
 /**
  * 演示数据
@@ -371,6 +371,27 @@ export function buildDemoVideos(now = Date.now()): Video[] {
   })
 }
 
+/**
+ * 演示用的平台侧审核记录。
+ * 刻意做成"有 1 条限流、1 条还在审核"，这样合规页那行文字和扣分逻辑都能被看到。
+ */
+export function buildDemoReview(now = Date.now()): ReviewScan {
+  return {
+    total: 18,
+    ok: 16,
+    deleted: 0,
+    prohibited: 0,
+    abnormal: 1,
+    reviewing: 1,
+    warn: 0,
+    items: [
+      { id: 'demo-13', title: '这段口播里带了联系方式', kind: 'abnormal', reason: '仅推荐给粉丝' },
+      { id: 'demo-12', title: '新发的一条还在审核', kind: 'reviewing', reason: '' }
+    ],
+    at: now
+  }
+}
+
 export function buildDemoAccount(now = Date.now()): AccountInfo {
   return {
     nickname: '深夜剪辑室',
@@ -381,5 +402,76 @@ export function buildDemoAccount(now = Date.now()): AccountInfo {
     totalLike: 248600,
     signature: '帮实体店主用手机拍出能引流的视频｜每周二、五更新',
     updatedAt: now
+  }
+}
+
+/**
+ * 演示用的账号级聚合面板。
+ * 形状与真实接口一致（overview / fans / extra），extra 带 14 天逐日序列，
+ * 这样概览页的「搜索入口」在演示模式下也能画出竖条。
+ */
+export function buildDemoPanels(now = Date.now()): AccountPanels {
+  const day = 86400000
+  const series = (base: number, amp: number, seed: number): { date: string; count: number }[] =>
+    Array.from({ length: 14 }, (_, i) => {
+      const d = new Date(now - (13 - i) * day)
+      const wob = Math.sin((i + seed) * 1.1) * amp + Math.cos((i + seed) * 0.6) * amp * 0.5
+      return {
+        date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+        count: Math.max(0, Math.round(base + wob))
+      }
+    })
+
+  const m = (key: string, label: string, value: number, s?: { date: string; count: number }[]): AggMetric => ({
+    key,
+    label,
+    value,
+    raw: String(value),
+    trendPoints: s?.length ?? 0,
+    series: s
+  })
+
+  const searchSeries = series(7, 4, 2)
+  const postSeries = series(3, 2, 7)
+
+  return {
+    at: now,
+    recentDays: 7,
+    overview: [
+      m('play_cnt', '播放量', 86400),
+      m('digg_cnt', '作品点赞', 5200),
+      m('share_count', '作品分享', 640),
+      m('comment_cnt', '作品评论', 310),
+      m('cover_click_ratio', '封面点击率', 0.183),
+      m('homepage_view_cnt', '主页访问', 940),
+      m('publish_cnt', '投稿量', 6),
+      m('completion_rate_5s', '5秒完播率', 0.412),
+      m('bounce_rate_2s', '2秒跳出率', 0.386),
+      m('avg_view_second', '平均播放时长', 11.4),
+      m('total_fans_cnt', '粉丝', 12480),
+      m('net_fans_cnt', '净增粉丝', 286),
+      m('cancel_fans_cnt', '取关粉丝', 42)
+    ],
+    fans: [
+      m('new_fans_cnt', '新增粉丝量', 328),
+      m('net_fans_cnt', '净增粉丝', 286),
+      m('cancel_fans_cnt', '取关粉丝', 42),
+      m('home_view_fans_cnt', '回访粉丝量', 610),
+      m('total_fans_cnt', '粉丝', 12480),
+      m('homepage_view_cnt', '主页访问', 940)
+    ],
+    extra: [
+      m('play', '播放量', 86400),
+      m('digg', '点赞', 5200),
+      m('comment', '评论', 310),
+      m('share', '分享', 640),
+      m('fans', '粉丝数', 12480),
+      m('new_fans', '新增粉丝', 328),
+      m('cancel_fans', '取关粉丝', 42),
+      m('profile', '主页访问', 940),
+      m('account_search', '账号搜索', searchSeries.reduce((s, x) => s + x.count, 0), searchSeries),
+      m('post_search', '作品搜索', postSeries.reduce((s, x) => s + x.count, 0), postSeries),
+      m('music_create', '使用音乐', 3)
+    ]
   }
 }

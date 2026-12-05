@@ -1,4 +1,5 @@
-import type { AccountInfo, HarvestCapture, Profile, SamplePoint, SourceKind, SyncRun, Video, VideoMetrics } from '@shared/types'
+import type { AccountInfo, AccountPanels, AggMetric, HarvestCapture, Profile, SamplePoint, SourceKind, SyncRun, Video, VideoMetrics } from '@shared/types'
+import type { ReviewScan } from '@shared/core/review'
 import { getDb, pruneRawCaptures } from './db'
 
 const RATE_KEYS = ['exit2s', 'finish5s', 'finishRate', 'coverCtr'] as const
@@ -209,6 +210,126 @@ export function touchSync(profileId: string, at = Date.now()): void {
   getDb().prepare('UPDATE profiles SET last_sync_at = ? WHERE id = ?').run(at, profileId)
 }
 
+/**
+ * 保存账号级聚合指标（数据总览 / 粉丝数据）。
+ * 每次同步一行不覆盖历史，按天累积就能画出账号曲线的长期走势。
+ */
+export function saveAccountMetrics(profileId: string, panels: AccountPanels): number {
+  const stmt = getDb().prepare(
+    `INSERT INTO account_metrics (profile_id, at, scope, metric_key, metric_label, value, raw, trend_points, series)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+  let n = 0
+  for (const [scope, list] of [
+    ['overview', panels.overview],
+    ['fans', panels.fans],
+    ['extra', panels.extra ?? []]
+  ] as const) {
+    for (const m of list) {
+      if (!m.key) continue
+      stmt.run(
+        profileId,
+        panels.at,
+        scope,
+        m.key,
+        m.label,
+        m.value,
+        m.raw === null || m.raw === undefined ? null : String(m.raw),
+        m.trendPoints,
+        m.series && m.series.length ? JSON.stringify(m.series) : null
+      )
+      n += 1
+    }
+  }
+  return n
+}
+
+/** 取最近一次同步的聚合指标，按 scope 分组。 */
+/**
+ * 保存一次平台侧审核扫描。
+ * 只存一行：value 放合规分，raw 放整份扫描（含异常明细），trend_points 放总条数。
+ * 这样一张表同时装得下"分数"和"证据"，不用再开新表。
+ */
+export function saveReviewScan(profileId: string, scan: ReviewScan, score: number | null): void {
+  getDb()
+    .prepare(
+      `INSERT INTO account_metrics (profile_id, at, scope, metric_key, metric_label, value, raw, trend_points, series)
+       VALUES (?, ?, 'review', 'scan', '平台审核', ?, ?, ?, NULL)`
+    )
+    .run(profileId, scan.at, score, JSON.stringify(scan), scan.total)
+}
+
+/** 取最近一次审核扫描；没有就返回 null。 */
+export function latestReviewScan(profileId: string): ReviewScan | null {
+  const row = getDb()
+    .prepare(
+      `SELECT raw FROM account_metrics
+       WHERE profile_id = ? AND scope = 'review' AND metric_key = 'scan'
+       ORDER BY at DESC, id DESC LIMIT 1`
+    )
+    .get(profileId) as { raw: string | null } | undefined
+  if (!row?.raw) return null
+  try {
+    const scan = JSON.parse(row.raw) as ReviewScan
+    if (!Array.isArray(scan.items)) scan.items = []
+    return scan
+  } catch {
+    return null
+  }
+}
+
+export function latestAccountMetrics(profileId: string): AccountPanels | null {
+  const at = getDb()
+    .prepare(
+      `SELECT MAX(at) AS at FROM account_metrics
+       WHERE profile_id = ? AND scope IN ('overview','fans','extra')`
+    )
+    .get(profileId) as { at: number | null } | undefined
+  if (!at?.at) return null
+
+  const rows = getDb()
+    .prepare(
+      `SELECT scope, metric_key, metric_label, value, raw, trend_points, series
+       FROM account_metrics WHERE profile_id = ? AND at = ?`
+    )
+    .all(profileId, at.at) as {
+    scope: string
+    metric_key: string
+    metric_label: string
+    value: number | null
+    raw: string | null
+    trend_points: number
+    series: string | null
+  }[]
+
+  const toMetric = (r: (typeof rows)[number]): AggMetric => {
+    let series: AggMetric['series']
+    if (r.series) {
+      try {
+        const parsed = JSON.parse(r.series) as { date: string; count: number | null }[]
+        if (Array.isArray(parsed) && parsed.length) series = parsed
+      } catch {
+        /* 序列损坏就当没有，不影响数值 */
+      }
+    }
+    return {
+      key: r.metric_key,
+      label: r.metric_label,
+      value: r.value,
+      raw: r.raw,
+      trendPoints: r.trend_points,
+      series
+    }
+  }
+
+  return {
+    overview: rows.filter((r) => r.scope === 'overview').map(toMetric),
+    fans: rows.filter((r) => r.scope === 'fans').map(toMetric),
+    extra: rows.filter((r) => r.scope === 'extra').map(toMetric),
+    recentDays: 0,
+    at: at.at
+  }
+}
 /* ---------------- 作品与指标 ---------------- */
 
 function latestMetrics(awemeId: string): VideoMetrics | null {
@@ -245,6 +366,28 @@ export function metricsHistory(awemeId: string): SamplePoint[] {
       })
     } catch {
       /* 坏行跳过 */
+    }
+  }
+  /**
+   * 补最后一个点。
+   *
+   * 首次同步时，播放量在基础列表接口里、留存率在 item_analysis 里，
+   * 两步之间可能只落了一条采样；更常见的是先落一条只有播放的、
+   * 后落一条带留存率的，时间戳恰好相同而被合并成一条。
+   * 结果就是"顶部明明有 14.4%，曲线页的跳出图却是空的"。
+   * 这里用作品当前指标回填最后一条缺项，只填"这一条采样自己缺的字段"，
+   * 不新增采样点、不改历史——所以它仍然只是一次观测，不会被当成趋势。
+   */
+  if (out.length) {
+    const last = out[out.length - 1]
+    const cur = latestMetrics(awemeId)
+    if (cur) {
+      if (last.exit2s === null && typeof cur.exit2s === 'number') last.exit2s = cur.exit2s
+      if (last.finish5s === null && typeof cur.finish5s === 'number') last.finish5s = cur.finish5s
+      if (last.finishRate === null && typeof cur.finishRate === 'number') last.finishRate = cur.finishRate
+      if (last.avgPlaySec === null && typeof cur.avgPlaySec === 'number') last.avgPlaySec = cur.avgPlaySec
+      if (!last.playCount && cur.playCount) last.playCount = Math.round(Number(cur.playCount) || 0)
+      if (!last.likeCount && cur.likeCount) last.likeCount = Math.round(Number(cur.likeCount) || 0)
     }
   }
   return out

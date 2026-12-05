@@ -19,6 +19,14 @@ export interface WeightInput {
   verticality?: number | null
   /** 0-100，来自合规检测 */
   complianceScore?: number | null
+  /** 0-1，账号级 5 秒完播率（作品缺指标时兜底，来自创作者中心数据总览） */
+  accountFinish5s?: number | null
+  /** 0-1，账号级 2 秒跳出率 */
+  accountBounce2s?: number | null
+  /** 0-1，账号级封面点击率 */
+  accountCoverCtr?: number | null
+  /** 涨粉/播放实际对应的窗口天数，只用于文案 */
+  windowDays?: number
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
@@ -29,36 +37,48 @@ function avg(nums: number[]): number | null {
   return nums.reduce((a, b) => a + b, 0) / nums.length
 }
 
-function retentionScore(videos: Video[]): { score: number; evidence: string } {
+function retentionScore(
+  videos: Video[],
+  acct: { finish5s?: number | null; bounce2s?: number | null; coverCtr?: number | null } = {}
+): { score: number; evidence: string } {
   const max = 30
   const exit2s = videos.map((v) => v.metrics.exit2s).filter((v): v is number => v !== null)
   const finish5s = videos.map((v) => v.metrics.finish5s).filter((v): v is number => v !== null)
   const finish = videos
     .map((v) => (v.metrics.finishRate === null ? null : v.metrics.finishRate / benchmarkFor(v.metrics.durationSec).finishBaseline))
     .filter((v): v is number => v !== null)
+  const ctrs = videos.map((v) => v.metrics.coverCtr).filter((v): v is number => v !== null)
+
+  // 作品级优先，账号级兜底——账号级是平台给的窗口均值，样本比单条作品稳定
+  const exitAvg = avg(exit2s) ?? (acct.bounce2s ?? null)
+  const finish5sAvg = avg(finish5s) ?? (acct.finish5s ?? null)
+  const ctrAvg = avg(ctrs) ?? (acct.coverCtr ?? null)
 
   const parts: { w: number; q: number }[] = []
-  if (exit2s.length) {
-    const a = avg(exit2s)!
+  if (exitAvg !== null) {
     // 30% 跳出=满分，55% 跳出=0 分
-    parts.push({ w: 0.4, q: clamp01((0.55 - a) / 0.25) })
+    parts.push({ w: 0.35, q: clamp01((0.55 - exitAvg) / 0.25) })
   }
-  if (finish5s.length) {
-    const a = avg(finish5s)!
-    parts.push({ w: 0.3, q: clamp01((a - 0.25) / 0.45) })
+  if (finish5sAvg !== null) {
+    parts.push({ w: 0.25, q: clamp01((finish5sAvg - 0.25) / 0.45) })
   }
   if (finish.length) {
     const a = avg(finish)!
-    parts.push({ w: 0.3, q: clamp01((a - 0.5) / 0.9) })
+    parts.push({ w: 0.25, q: clamp01((a - 0.5) / 0.9) })
+  }
+  if (ctrAvg !== null) {
+    // 封面点击率衡量"有没有人愿意点进来"：8% 以下偏弱，20% 以上算强
+    parts.push({ w: 0.15, q: clamp01((ctrAvg - 0.08) / 0.12) })
   }
   if (!parts.length) return { score: max * 0.5, evidence: '尚未采集到留存类指标，暂按中位计分' }
 
   const wSum = parts.reduce((s, p) => s + p.w, 0)
   const q = parts.reduce((s, p) => s + p.w * p.q, 0) / wSum
   const detail = [
-    exit2s.length ? `2 秒跳出均值 ${(avg(exit2s)! * 100).toFixed(1)}%` : '',
-    finish5s.length ? `5 秒完播均值 ${(avg(finish5s)! * 100).toFixed(1)}%` : '',
-    finish.length ? `完播达成率 ${(avg(finish)! * 100).toFixed(0)}%` : ''
+    exitAvg !== null ? `2 秒跳出 ${(exitAvg * 100).toFixed(1)}%${exit2s.length ? '' : '（账号级）'}` : '',
+    finish5sAvg !== null ? `5 秒完播 ${(finish5sAvg * 100).toFixed(1)}%${finish5s.length ? '' : '（账号级）'}` : '',
+    finish.length ? `完播达成率 ${(avg(finish)! * 100).toFixed(0)}%` : '',
+    ctrAvg !== null ? `封面点击率 ${(ctrAvg * 100).toFixed(1)}%${ctrs.length ? '' : '（账号级）'}` : ''
   ]
     .filter(Boolean)
     .join('，')
@@ -105,9 +125,10 @@ function growthScore(input: WeightInput): { score: number; evidence: string } {
   }
   const fr = gain / plays
   const q = clamp01((fr - 0.002) / 0.018)
+  const days = input.windowDays && input.windowDays > 0 ? `近 ${input.windowDays} 天` : '窗口'
   return {
     score: round1(max * q),
-    evidence: `窗口涨粉 ${gain.toLocaleString()}，转粉率 ${(fr * 100).toFixed(2)}%（健康 0.5%–2%）`
+    evidence: `${days}涨粉 ${gain.toLocaleString()}，转粉率 ${(fr * 100).toFixed(2)}%（健康 0.5%–2%）`
   }
 }
 
@@ -169,7 +190,11 @@ const ROADMAP: Record<string, string[]> = {
 }
 
 export function computeWeight(input: WeightInput): WeightResult {
-  const r = retentionScore(input.videos)
+  const r = retentionScore(input.videos, {
+    finish5s: input.accountFinish5s ?? null,
+    bounce2s: input.accountBounce2s ?? null,
+    coverCtr: input.accountCoverCtr ?? null
+  })
   const i = interactionScore(input.videos)
   const g = growthScore(input)
   const c = cadenceScore(input.videos)

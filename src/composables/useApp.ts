@@ -34,9 +34,15 @@ export function notify(message: string): void {
   state.toast = message
   state.toastKey += 1
   if (toastTimer) clearTimeout(toastTimer)
+  /**
+   * 停留时间随字数走：短提示 2.8 秒足够，但读图被拒时的提示要写清
+   * "缺哪个刻度、该怎么重截"，一百来字 2.8 秒根本读不完。
+   * 按每字 90ms 加基础 1.8 秒，上限 9 秒，避免长时间挡住界面。
+   */
+  const hold = Math.min(9000, 1800 + message.length * 90)
   toastTimer = setTimeout(() => {
     state.toast = ''
-  }, 2800)
+  }, hold)
 }
 
 export async function bootstrap(): Promise<void> {

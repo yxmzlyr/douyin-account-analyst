@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from './components/Icon.vue'
 import { api } from './api'
-import { addProfile, appState, bootstrap, login, refresh, refreshMeta, runSync, switchProfile } from './composables/useApp'
+import { addProfile, appState, bootstrap, login, notify, refresh, refreshMeta, runSync, switchProfile } from './composables/useApp'
 
 const route = useRoute()
 const router = useRouter()
@@ -99,9 +99,8 @@ async function doSync(): Promise<void> {
 async function doUpdateCheck(): Promise<void> {
   const res = await api.checkUpdate()
   update.value = res
-  appState.toast = res.message
-  appState.toastKey += 1
-  setTimeout(() => (appState.toast = ''), 2800)
+  // 走统一的 notify：停留时长按字数算，不再各处写死 2800ms
+  notify(res.message)
 }
 
 /**
@@ -799,6 +798,15 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
   z-index: 90;
   box-shadow: var(--shadow-2);
+  /**
+   * 读图被拒时的提示会写清"缺哪个刻度、怎么重截"，长到 80–100 字。
+   * 不限宽会横向拉满整个窗口，一行长句扫不动；限宽换行后读起来是几行字。
+   */
+  max-width: min(520px, calc(100vw - 48px));
+  line-height: 1.6;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .toast-enter-active,

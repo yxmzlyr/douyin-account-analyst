@@ -24,10 +24,40 @@ const positioning = computed(() => bundle.value?.positioning)
 const videos = computed(() => bundle.value?.videos ?? [])
 const playMedian = computed(() => bundle.value?.playMedian ?? 0)
 
+/** 搜索入口：PC 端没有流量来源面板，account_search / post_search 是唯一能反映"主动找来"的量 */
+const searchPanel = computed(() => {
+  const p = bundle.value?.panels
+  if (!p) return null
+  const get = (key: string) => (p.extra ?? []).find((m) => m.key === key) ?? null
+  const acc = get('account_search')
+  const post = get('post_search')
+  const profile = get('profile')
+  if (!acc && !post) return null
+  const series = acc?.series ?? post?.series ?? []
+  const max = series.reduce((mx, s) => Math.max(mx, s.count ?? 0), 0)
+  return {
+    account: acc?.value ?? 0,
+    post: post?.value ?? 0,
+    profile: profile?.value ?? null,
+    series,
+    max: max || 1,
+    total: (acc?.value ?? 0) + (post?.value ?? 0)
+  }
+})
+
 /** 依据默认收起：首屏先给结论和建议，细节点开再看 */
 const showDetails = ref(false)
 
+/** 竖条高度：至少留 6% 让"0"也能看见一条底 */
+function sparkHeight(value: number, max: number): string {
+  const p = max > 0 ? value / max : 0
+  return `${Math.max(6, Math.round(p * 100))}%`
+}
+
 const annotations = computed(() => annotateVideos(videos.value, bundle.value?.playMedian ?? 0))
+
+/** 建议引擎给出的平台侧条目（有处罚时优先级 120，压过其它一切） */
+const platformAdvice = computed(() => (bundle.value?.advice ?? []).find((a) => a.source === 'review') ?? null)
 
 /** 还没起量：播放为 0，不能拿它判断内容好坏 */
 const noPlay = computed(() => videos.value.filter((v) => v.metrics.playCount === 0))
@@ -233,6 +263,12 @@ const evidence = computed(() => {
  * 结论之后必须紧跟一条能立刻动手的建议，并用大白话讲清"改哪、怎么改"。
  */
 const suggestion = computed<{ title: string; detail: string; note: string; more: { title: string; detail: string }[] } | null>(() => {
+  // 平台已经处罚过的，优先说它——这时候再教人改标题是答非所问
+  const pa = platformAdvice.value
+  if (pa) {
+    return { title: pa.title, detail: pa.why, note: pa.how, more: [] }
+  }
+
   if (!stuck.value.length) return null
   const { ready, passes, fails, readout } = retentionState()
 
@@ -350,6 +386,17 @@ function openWorst(): void {
   open(stuckSorted.value[0]?.awemeId ?? videos.value[0]?.awemeId)
 }
 
+/** 「查看被处理的作品」：带上「被限」筛选，直接落到那条上 */
+function openLimited(): void {
+  const ids = (bundle.value?.review?.items ?? [])
+    .filter((it) => it.kind !== 'reviewing' && it.kind !== 'warn')
+    .map((it) => it.id)
+  const hit = videos.value.find((v) => ids.includes(v.awemeId))
+  videosUi.filter = 'limit'
+  if (hit) videosUi.focusId = hit.awemeId
+  void router.push({ name: 'videos' })
+}
+
 const syncedAt = computed(() => bundle.value?.profile?.lastSyncAt || appState.meta?.settings.lastSyncAt || 0)
 </script>
 
@@ -399,8 +446,11 @@ const syncedAt = computed(() => bundle.value?.profile?.lastSyncAt || appState.me
       </div>
       <p class="advice-title">{{ suggestion.title }}</p>
       <p class="advice-detail">{{ suggestion.detail }}</p>
+      <p v-if="platformAdvice" class="advice-how">{{ suggestion.note }}</p>
       <div class="advice-actions">
-        <button class="btn btn-primary" @click="openWorst">打开待优化作品</button>
+        <button class="btn btn-primary" @click="platformAdvice ? openLimited() : openWorst()">
+          {{ platformAdvice ? '查看被处理的作品' : '打开待优化作品' }}
+        </button>
         <button class="btn" :aria-expanded="showDetails" @click="showDetails = !showDetails">
           {{ showDetails ? '收起判断依据' : '看判断依据' }}
         </button>
@@ -450,10 +500,53 @@ const syncedAt = computed(() => bundle.value?.profile?.lastSyncAt || appState.me
       </p>
     </section>
 
-    <!-- ④ 待复盘作品 -->
+    <!-- ④ 搜索入口 -->
+    <section v-if="searchPanel" class="sec">
+      <div class="sec-head">
+        <h2 class="sec-title"><span class="idx">04</span>搜索入口</h2>
+        <span class="sec-note">有人主动搜到你，是站内认知的直接证据</span>
+      </div>
+
+      <div class="search-row">
+        <div class="search-num">
+          <span class="search-label">账号搜索</span>
+          <b class="num">{{ num(searchPanel.account) }}</b>
+          <span class="search-unit">次</span>
+        </div>
+        <div class="search-num">
+          <span class="search-label">作品搜索</span>
+          <b class="num">{{ num(searchPanel.post) }}</b>
+          <span class="search-unit">次</span>
+        </div>
+        <div v-if="searchPanel.profile !== null" class="search-num dim">
+          <span class="search-label">主页访问</span>
+          <b class="num">{{ num(searchPanel.profile) }}</b>
+          <span class="search-unit">次</span>
+        </div>
+      </div>
+
+      <div v-if="searchPanel.series.length > 1" class="search-sparks">
+        <span
+          v-for="(s, i) in searchPanel.series"
+          :key="i"
+          class="spark"
+          :style="{ height: sparkHeight(s.count ?? 0, searchPanel.max) }"
+          :title="`${s.date}：${s.count ?? 0}`"
+        />
+      </div>
+      <div v-if="searchPanel.series.length > 1" class="search-axis">
+        <span>{{ searchPanel.series[0].date.slice(5) }}</span>
+        <span>{{ searchPanel.series[searchPanel.series.length - 1].date.slice(5) }}</span>
+      </div>
+      <p class="search-note">
+        搜索量小不代表内容差，只说明还没有人在搜你。想让这个数涨，最有效的做法是<strong>把账号名和选题关键词说进视频里</strong>。
+      </p>
+    </section>
+
+    <!-- ⑤ 待复盘作品 -->
     <section class="sec">
       <div class="sec-head">
-        <h2 class="sec-title"><span class="idx">04</span>待复盘作品</h2>
+        <h2 class="sec-title"><span class="idx">05</span>待复盘作品</h2>
         <RouterLink to="/videos" class="sec-link">全部 {{ videos.length }} 条</RouterLink>
       </div>
 
@@ -632,6 +725,17 @@ const syncedAt = computed(() => bundle.value?.profile?.lastSyncAt || appState.me
   color: var(--ink-2);
 }
 
+/* 平台建议的"怎么做"：比推断类建议更长，单独一段，别挤进 detail */
+.advice-how {
+  margin-top: 10px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  max-width: 68ch;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink-3);
+}
+
 .advice-actions {
   display: flex;
   gap: 8px;
@@ -705,6 +809,79 @@ const syncedAt = computed(() => bundle.value?.profile?.lastSyncAt || appState.me
   min-width: 0;
   background: var(--accent);
   opacity: 0.55;
+}
+
+/* ④ 搜索入口：三个数 + 一条竖条序列，不占版面 */
+.search-row {
+  display: flex;
+  align-items: baseline;
+  gap: 32px;
+  margin: 10px 0 6px;
+}
+
+.search-num {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.search-num.dim {
+  opacity: 0.65;
+}
+
+.search-num .num {
+  font-size: 26px;
+  font-family: var(--font-serif);
+  line-height: 1;
+}
+
+.search-label {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.search-unit {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.search-sparks {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 34px;
+  width: 100%;
+  max-width: 520px;
+  margin: 8px 0 2px;
+}
+
+/* 14 根竖条铺满整行会显得笨重，限宽后更像折线的替身 */
+.search-sparks .spark {
+  flex: 1 1 0;
+  max-width: 22px;
+  border-radius: 1px 1px 0 0;
+}
+
+.search-axis {
+  display: flex;
+  justify-content: space-between;
+  max-width: 520px;
+  font-size: 10.5px;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  letter-spacing: 0.02em;
+}
+
+.search-note {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  line-height: 1.7;
+  margin-top: 12px;
+}
+
+.search-note strong {
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
 .why {

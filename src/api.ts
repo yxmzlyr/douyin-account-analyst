@@ -1,4 +1,5 @@
 import type {
+  AccountPanels,
   AnalysisBundle,
   AppMeta,
   BoundaryHit,
@@ -8,6 +9,8 @@ import type {
   HarvestSummary,
   RawCaptureView,
   Settings,
+  ShotParseRequest,
+  ShotParseResult,
   SyncRun,
   VideoDetail,
   VideoCurves,
@@ -35,6 +38,8 @@ export interface SyncResponse {
   ok: boolean
   message?: string
   summary?: HarvestSummary
+  /** 本次同步采到的账号级聚合指标，没采到为 null */
+  panels?: AccountPanels | null
 }
 
 export const api = {
@@ -42,6 +47,8 @@ export const api = {
   meta: () => call<AppMeta>('app:meta'),
   videoDetail: (id: string) => call<VideoDetail | null>('video:detail', id),
   videoCurves: (id: string) => call<VideoCurves | null>('video:curves', id),
+  readShot: (req: ShotParseRequest) => call<ShotParseResult>('curve:read-shot', req),
+  deleteShot: (id: number) => call<{ ok: boolean }>('curve:delete-shot', id),
   titleWords: () => call<TitleWordReport>('analysis:title-words'),
   exportExcel: () => call<{ ok: boolean; path?: string; message: string }>('export:excel'),
   saveSettings: (patch: Partial<Settings>) => call<Settings>('settings:save', patch),
@@ -50,6 +57,7 @@ export const api = {
   login: () => call<{ ok: boolean; reason?: string }>('auth:login'),
   logout: () => call<{ ok: boolean }>('auth:logout'),
   sync: () => call<SyncResponse>('sync:run'),
+  accountPanels: () => call<AccountPanels | null>('account:panels'),
   openCapture: () => call<{ ok: boolean }>('capture:open'),
   textCheck: (text: string) =>
     call<{ findings: Finding[]; boundaries: BoundaryHit[] }>('compliance:text', text),

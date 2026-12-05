@@ -81,11 +81,74 @@ export interface Profile {
   videoCount: number
 }
 
+/**
+ * 账号级聚合指标的一项。
+ * 来源：创作者中心「数据总览」与「粉丝数据」接口，一条 metrics 记录对应一项。
+ */
+export interface AggMetric {
+  /** 接口原始英文键，如 play_cnt / completion_rate_5s */
+  key: string
+  /** 平台给的中文名，如「播放量」 */
+  label: string
+  /** 数值；非数值指标为 null */
+  value: number | null
+  /** 原始值（保留平台原样，便于排查） */
+  raw: string | number | null
+  /** trends 逐日序列的点数 */
+  trendPoints: number
+  /** 逐日序列（有的接口给、有的不给），用于画曲线 */
+  series?: { date: string; count: number | null }[]
+}
+
+/** 平台侧审核结论的分类 */
+export type ReviewKind = 'deleted' | 'prohibited' | 'abnormal' | 'reviewing' | 'warn'
+
+/** 一条被平台处理的记录 */
+export interface ReviewItem {
+  id: string
+  title: string
+  kind: ReviewKind
+  /** 平台给的原文，可能为空 */
+  reason: string
+}
+
+/** 一次平台审核扫描（翻完作品列表得到） */
+export interface ReviewScan {
+  total: number
+  ok: number
+  deleted: number
+  prohibited: number
+  abnormal: number
+  reviewing: number
+  warn: number
+  /** 异常条目明细（最多留 40 条） */
+  items: ReviewItem[]
+  at: number
+}
+
+/** 账号维度聚合面板：数据总览 + 粉丝数据 */
+export interface AccountPanels {
+  overview: AggMetric[]
+  fans: AggMetric[]
+  /**
+   * 首页总览 v2 的 11 个计数器（play/digg/comment/share/fans/new_fans/
+   * cancel_fans/profile/account_search/post_search/music_create）。
+   * 与 overview 的区别：这里每项带逐日序列（option_list），能画曲线。
+   */
+  extra?: AggMetric[]
+  /** 取数窗口天数 */
+  recentDays: number
+  /** 取数时间 */
+  at: number
+}
+
 export interface Snapshot {
   at: number
   source: SourceKind
   account: AccountInfo
   videos: Video[]
+  /** 账号级聚合指标，没采到为 null（不影响作品维度分析） */
+  panels: AccountPanels | null
 }
 
 export interface SyncRun {
@@ -323,13 +386,15 @@ export interface AdviceItem {
   why: string
   how: string
   metric: string
-  source: 'funnel' | 'weight' | 'compliance' | 'positioning' | 'cadence'
+  source: 'funnel' | 'weight' | 'compliance' | 'positioning' | 'cadence' | 'review'
 }
 
 export interface AiSettings {
   enabled: boolean
   baseUrl: string
   model: string
+  /** 读图用的模型：不少接口的文本模型不支持图片，单独留一个字段 */
+  visionModel: string
   hasKey: boolean
 }
 
@@ -413,6 +478,10 @@ export interface AnalysisBundle {
   curveDefaultId: string
   /** 下次发作品的合理播放区间（P25–P75），用中位数+MAD 算，不受爆款拉偏 */
   predict: { p25: number; p50: number; p75: number; sample: number }
+  /** 账号级聚合面板（数据总览 / 粉丝 / 首页总览 v2），没同步到为 null */
+  panels: AccountPanels | null
+  /** 平台侧审核扫描结果（违规/限流/审核中），没同步到为 null */
+  review: ReviewScan | null
 }
 
 export interface GrowthPoint {
@@ -494,6 +563,68 @@ export interface VideoCurves {
   samples: SamplePoint[]
   retention: RetentionCurve
   isDemo: boolean
+  /**
+   * 后台截图识别出来的逐秒留存（没有开放接口，只能从图上读）。
+   * 它是另一条独立证据：来自图片，不来自接口，界面上必须分开画、分开标。
+   */
+  shots: CurvesShot[]
+  /** 每次采样是否带留存率，用来区分"这作品没采到"与"这作品第一天" */
+  coverage: {
+    samples: number
+    /** 带 2 秒跳出率的采样数 */
+    rateSamples: number
+    /** 带播放量的采样数 */
+    playSamples: number
+  }
+}
+
+/**
+ * 一次截图识别的结果。
+ *
+ * 逐秒留存曲线由平台内部统计，创作者中心没有开放接口；用户能拿到的最接近证据
+ * 就是后台那张图。所以这里存的是"从图上读出来的点"，而不是算出来的形状：
+ * 每个点都带来源截图的指纹，识别置信度低的点不写库，界面上也必须标注为"读图"。
+ *
+ * kind 区分四张图：留存是横轴秒、纵轴人数；另外三张是横轴日期、纵轴指标。
+ */
+export type ShotKind = 'retention' | 'play' | 'exit2s' | 'finish5s'
+
+export interface CurvesShot {
+  id: number
+  videoId: string
+  kind: ShotKind
+  /** 识别时间 */
+  capturedAt: number
+  /** 图片指纹：同一张图重复识别时用来去重 */
+  imageHash: string
+  /** 点：x 为秒（retention）或毫秒时间戳（trend），v 为 0–1 比例 */
+  points: { x: number; v: number }[]
+  /** 横轴跨度：retention 为秒，trend 为天数 */
+  spanSec: number | null
+  /** 模型对这次读数的自评 0–1 */
+  confidence: number
+  /** 读数说明：模型识别到的图表标题、来源等，方便人核对 */
+  note: string
+  /** 做了哪些修正：单调性、越界、去重 */
+  repairs: string[]
+}
+
+/** 视觉识别请求：图片不落盘，只在内存里过一次 */
+export interface ShotParseRequest {
+  /** data:image/...;base64,... */
+  dataUrl: string
+  videoId: string
+  kind: ShotKind
+  /** 视频时长，留存图用来把横轴比例换算成秒 */
+  durationSec: number | null
+  /** 播放量图用来把纵轴比例还原成绝对数 */
+  playMax: number | null
+}
+
+export interface ShotParseResult {
+  ok: boolean
+  message: string
+  shot: CurvesShot | null
 }
 
 export interface VideoDetail {

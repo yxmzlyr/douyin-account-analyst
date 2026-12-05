@@ -1,17 +1,22 @@
 import { BrowserWindow, session } from 'electron'
-import type { AccountInfo, HarvestCapture, HarvestSummary, Profile, Video } from '@shared/types'
+import type { AccountInfo, AccountPanels, HarvestCapture, HarvestSummary, Profile, Video } from '@shared/types'
 import { DOUYIN } from '../config'
 import { appendLog, loadFieldMap, loadSettings, saveSettings } from '../store'
-import { finishRun, pruneVideos, saveAccount, saveCaptures, saveVideos, startRun, touchSync } from '../repo'
+import { finishRun, pruneVideos, saveAccount, saveAccountMetrics, saveCaptures, saveReviewScan, saveVideos, startRun, touchSync } from '../repo'
 import { Harvester } from './harvester'
 import { normalizeCaptures, summarizeCaptures } from './normalize'
 import { hasLogin } from './session'
 import { fetchAllWorkList, fetchDeepMetrics } from './deep'
+import { fetchAccountPanels } from './panels'
+import { fetchReviewScan } from './review'
+import { platformComplianceScore, reviewVerdict } from '@shared/core/review'
 
 export interface SyncResult {
   summary: HarvestSummary
   videos: Video[]
   account: AccountInfo | null
+  /** 账号级聚合指标（数据总览 + 粉丝数据），没采到为 null */
+  panels: AccountPanels | null
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -159,6 +164,45 @@ export async function runSync(profile: Profile, onStage?: (stage: string, detail
       }
     }
 
+    // 账号级聚合：播放/点赞/封面点击率/主页访问/投稿量 + 粉丝净增取关回访。
+    // 这些是"整个账号"的窗口聚合值，作品维度的接口给不了，六维里的粉丝质量与增长性全靠它。
+    let panels: AccountPanels | null = null
+    if (latest.videos.length || latest.account) {
+      onStage?.('panels', '读取账号总览与粉丝数据')
+      // panels 走同源相对路径，必须停在 creator.douyin.com 的文档上
+      if (!win.webContents.getURL().includes('creator.douyin.com')) {
+        await timeout(win.loadURL(DOUYIN.home), LOAD_TIMEOUT)
+      }
+      const p = await fetchAccountPanels(win)
+      const got = p.overview.length + p.fans.length + (p.extra?.length ?? 0)
+      if (got > 0) {
+        panels = p
+        const n = saveAccountMetrics(profile.id, p)
+        onStage?.('panels', `已保存 ${n} 项账号指标（${p.recentDays} 天窗口）`)
+      } else {
+        onStage?.('panels', '账号总览未返回数据，跳过')
+      }
+    }
+
+    // 平台侧审核结果：违规/限流/审核中是"已经发生的事实"，
+    // 比本地文案检测更能代表合规健康，所以单独采一次并存起来。
+    let reviewScore: number | null = null
+    if (latest.videos.length) {
+      onStage?.('review', '读取平台审核状态')
+      if (!win.webContents.getURL().includes('creator.douyin.com')) {
+        await timeout(win.loadURL(DOUYIN.content), LOAD_TIMEOUT)
+      }
+      const workTemplate = harvester.captures.find((c) => c.url.includes('/work_list'))?.url
+      const scan = await fetchReviewScan(win, workTemplate)
+      if (scan.total > 0) {
+        reviewScore = platformComplianceScore(scan)
+        saveReviewScan(profile.id, scan, reviewScore)
+        onStage?.('review', reviewVerdict(scan))
+      } else {
+        onStage?.('review', '未取到审核状态，跳过')
+      }
+    }
+
     onStage?.('parse', `解析 ${harvester.captures.length} 个接口`)
     saveCaptures(harvester.captures)
     if (latest.account) saveAccount(profile.id, latest.account)
@@ -198,7 +242,7 @@ export async function runSync(profile: Profile, onStage?: (stage: string, detail
     }
     appendLog(`同步完成[${profile.id}]: ${message}`)
 
-    return { summary, videos: latest.videos, account: latest.account }
+    return { summary, videos: latest.videos, account: latest.account, panels }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     finishRun(runId, 'failed', 0, harvester.captures.length, msg)

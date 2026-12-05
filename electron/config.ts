@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
     enabled: false,
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
+    visionModel: 'gpt-4o-mini',
     hasKey: false
   },
   lastSyncAt: 0,

@@ -1,6 +1,6 @@
 {
   "name": "douyin-account-analyst",
-  "version": "0.9.3",
+  "version": "0.10.0",
   "private": true,
   "description": "抖音账号分析工作台：视频数据、账号权重、定位诊断、隐性违规检测与优化建议",
   "author": {
@@ -18,7 +18,14 @@
     "release": "npm run build && electron-builder --win --publish always",
     "dist:dir": "npm run build && electron-builder --win --dir",
     "publish:api": "node scripts/publish-api.mjs",
-    "publish:check": "node scripts/publish-api.mjs token"
+    "publish:check": "node scripts/publish-api.mjs token",
+    "check:readout": "node scripts/check-readout.mjs",
+    "check:weight": "node scripts/check-weight.mjs",
+    "check:review": "node scripts/check-review.mjs",
+    "check:advisor": "node scripts/check-advisor.mjs",
+    "check": "npm run check:weight && npm run check:review && npm run check:advisor",
+    "check:rewrite": "node scripts/check-rewrite.mjs",
+    "check:shot": "npm run build:main && node scripts/check-shot.mjs"
   },
   "dependencies": {
     "chart.js": "^4.6.2",

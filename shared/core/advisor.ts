@@ -1,4 +1,4 @@
-import type { AdviceItem, ComplianceReport, FunnelReport, PositioningResult, Video, WeightResult } from '../types'
+import type { AdviceItem, ComplianceReport, FunnelReport, PositioningResult, ReviewScan, Video, WeightResult } from '../types'
 import { aggregateFunnel } from './funnel'
 
 export interface AdvisorInput {
@@ -7,15 +7,61 @@ export interface AdvisorInput {
   compliance: ComplianceReport | null
   positioning: PositioningResult | null
   worstFunnel: FunnelReport | null
+  /** 平台侧审核结果：有处罚记录时，它比任何推断都优先 */
+  review?: ReviewScan | null
+}
+
+/**
+ * 平台已经处罚过的作品，优先级高于一切推断。
+ *
+ * 这一步的意义在于"别答非所问"：一条被限流的视频，
+ * 建议它"优化标题"是错的——它先要解决的问题是有没有分发。
+ */
+function reviewAdvice(review: ReviewScan | null | undefined): AdviceItem[] {
+  if (!review || review.total <= 0) return []
+  const out: AdviceItem[] = []
+  const punished = review.deleted + review.prohibited + review.abnormal
+
+  if (punished > 0) {
+    const sample = review.items.filter((it) => it.kind !== 'reviewing' && it.kind !== 'warn').slice(0, 2)
+    const names = sample.map((it) => `《${it.title || it.id}》`).join('、')
+    out.push({
+      id: 'adv-review-punished',
+      priority: 120,
+      title: `先处理 ${punished} 条被平台处理的作品，再谈优化`,
+      why: `平台侧记录：下架 ${review.deleted} / 禁止推荐 ${review.prohibited} / 限流 ${review.abnormal}${names ? `，例如${names}` : ''}。这是已经发生的事实，不是文案风险预测——被处理的视频没有分发，改标题也没用。`,
+      how: '到创作者中心的「内容管理」逐条看平台通知，分清两类原因：内容问题就按通知点改稿重发；账号问题（如导流、搬运、违规营销）先停更一天，把同类内容全量自查后再发。对判罚有异议的走平台申述，不要靠反复重发试探。',
+      metric: '平台审核',
+      source: 'review'
+    })
+  }
+
+  if (review.warn > 0 && punished === 0) {
+    out.push({
+      id: 'adv-review-warn',
+      priority: 85,
+      title: `${review.warn} 条作品收到风险提示，趁没处罚先改`,
+      why: '风险提示是平台在提醒但还没处罚——这是最便宜的处理时机，等变成限流就要付出流量代价。',
+      how: '按提示逐条检查：是否含联系方式、绝对化表述、未标注的广告或医疗断言。改完再发同类内容前，先过一遍本页的发布前自测。',
+      metric: '平台审核',
+      source: 'review'
+    })
+  }
+
+  return out
 }
 
 /**
  * 建议引擎：把四个分析结果合成一张"今天先做哪几件事"的清单。
- * 排序逻辑是"能不能立刻改 + 改完影响多大"：合规最优先，其次是开头，再是结构与定位。
+ * 排序逻辑是"能不能立刻改 + 改完影响多大"：平台处罚最优先，
+ * 其次是合规，再是开头，最后是结构与定位。
  */
 export function buildAdvice(input: AdvisorInput): AdviceItem[] {
   const out: AdviceItem[] = []
   const { compliance, weight, positioning, videos, worstFunnel } = input
+
+  // 平台处罚排在最前：它是事实，合规分是预测
+  out.push(...reviewAdvice(input.review))
 
   if (compliance && compliance.highCount > 0) {
     const top = compliance.findings.filter((f) => f.severity === 'high').slice(0, 2)

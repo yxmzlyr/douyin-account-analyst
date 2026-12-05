@@ -26,7 +26,7 @@ watch(
   { immediate: true }
 )
 
-const ai = reactive({ enabled: false, baseUrl: '', model: '', key: '' })
+const ai = reactive({ enabled: false, baseUrl: '', model: '', visionModel: '', key: '' })
 watch(
   settings,
   (s) => {
@@ -34,6 +34,7 @@ watch(
     ai.enabled = s.ai.enabled
     ai.baseUrl = s.ai.baseUrl
     ai.model = s.ai.model
+    ai.visionModel = s.ai.visionModel
   },
   { immediate: true }
 )
@@ -54,7 +55,15 @@ async function patchInterval(value: number): Promise<void> {
 async function saveAi(): Promise<void> {
   saving.value = true
   try {
-    await saveSettings({ ai: { ...settings.value!.ai, enabled: ai.enabled, baseUrl: ai.baseUrl.trim(), model: ai.model.trim() } })
+    await saveSettings({
+      ai: {
+        ...settings.value!.ai,
+        enabled: ai.enabled,
+        baseUrl: ai.baseUrl.trim(),
+        model: ai.model.trim(),
+        visionModel: ai.visionModel.trim() || ai.model.trim()
+      }
+    })
     if (ai.key.trim()) {
       await api.setAiKey(ai.key.trim())
       ai.key = ''
@@ -229,6 +238,12 @@ async function installNow(): Promise<void> {
         <input v-model="ai.baseUrl" class="field" placeholder="https://api.openai.com/v1" />
         <label class="field-label t-tiny">模型</label>
         <input v-model="ai.model" class="field" placeholder="gpt-4o-mini" />
+        <label class="field-label t-tiny">读图模型（曲线页识别后台截图用）</label>
+        <input v-model="ai.visionModel" class="field" placeholder="留空则用上面的模型" />
+        <p class="t-tiny note-inline">
+          不少接口的文本模型不支持图片输入。曲线页要把后台截图读成曲线点，必须换一个能看图的模型名
+          （如 gpt-4o、qwen-vl-max、glm-4v）。填了也没用时会直接报错，不会静默失败。
+        </p>
         <label class="field-label t-tiny">API Key</label>
         <input
           v-model="ai.key"
@@ -363,6 +378,11 @@ async function installNow(): Promise<void> {
 .note {
   margin-top: 10px;
   line-height: 1.7;
+}
+
+.note-inline {
+  margin-top: 6px;
+  line-height: 1.6;
 }
 
 /* 手动检测更新：与上面几行同一条竖线里，靠一条分线隔开 */

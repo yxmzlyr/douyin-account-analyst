@@ -70,6 +70,39 @@ CREATE TABLE IF NOT EXISTS follower_history (
   at INTEGER NOT NULL,
   follower_count INTEGER NOT NULL
 );
+
+-- 后台截图读出来的逐秒留存。与 metrics 分开存：
+-- 它是"读图"证据，不是接口数据，混表会让下游分不清哪个数是后台给的。
+CREATE TABLE IF NOT EXISTS curve_shots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  video_id TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'retention',
+  captured_at INTEGER NOT NULL,
+  image_hash TEXT NOT NULL,
+  points TEXT NOT NULL,
+  duration_sec REAL,
+  confidence REAL NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  repairs TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS idx_shots_video ON curve_shots(video_id, captured_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shots_hash ON curve_shots(video_id, image_hash);
+
+-- 账号级聚合指标：来自「数据总览 / 粉丝数据」接口，一行一项。
+-- 与 metrics 分开存：metrics 是"每条作品"的，这里是"整个账号"的。
+CREATE TABLE IF NOT EXISTS account_metrics (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id TEXT NOT NULL DEFAULT 'main',
+  at INTEGER NOT NULL,
+  scope TEXT NOT NULL DEFAULT 'overview',
+  metric_key TEXT NOT NULL,
+  metric_label TEXT NOT NULL DEFAULT '',
+  value REAL,
+  raw TEXT,
+  trend_points INTEGER NOT NULL DEFAULT 0,
+  series TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_acct_metrics ON account_metrics(profile_id, at DESC);
 `
 
 function hasColumn(database: DatabaseSync, table: string, column: string): boolean {
@@ -87,6 +120,10 @@ function migrate(database: DatabaseSync): void {
   }
   if (!hasColumn(database, 'follower_history', 'profile_id')) {
     database.exec("ALTER TABLE follower_history ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'main'")
+  }
+  // 首页总览 v2 带逐日序列：没有这列就补上，老库里的历史行 series 为空，不影响回读
+  if (!hasColumn(database, 'account_metrics', 'series')) {
+    database.exec('ALTER TABLE account_metrics ADD COLUMN series TEXT')
   }
 
   const count = database.prepare('SELECT COUNT(*) AS c FROM profiles').get() as { c: number }
