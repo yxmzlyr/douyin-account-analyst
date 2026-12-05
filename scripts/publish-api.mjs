@@ -110,6 +110,17 @@ async function publishCode() {
   }
 
   console.log('[3/4] 建 tree 与 commit…')
+  // 123 个条目一次性 POST 会被 GitHub 判 422（tree.sha ... is not a valid blob），
+  // 分块 + base_tree 串起来就稳；块大小 20 是实测值，别随手放大
+  const chunk = 20
+  let baseTree
+  for (let i = 0; i < tree.length; i += chunk) {
+    const body = { tree: tree.slice(i, i + chunk) }
+    if (baseTree) body.base_tree = baseTree
+    const t = await api('POST', `/repos/${OWNER}/${REPO}/git/trees`, body)
+    baseTree = t.sha
+  }
+  const newTree = { sha: baseTree }
   // 已有历史时必须带上 parent，否则每发一版都会把仓库历史清空
   let parents = []
   try {
@@ -118,7 +129,6 @@ async function publishCode() {
   } catch {
     parents = []
   }
-  const newTree = await api('POST', `/repos/${OWNER}/${REPO}/git/trees`, { tree })
   const message = execFileSync('git', ['log', '-1', '--pretty=%B'], { cwd: ROOT, encoding: 'utf8' }).trim()
   const commit = await api('POST', `/repos/${OWNER}/${REPO}/git/commits`, {
     message: message || 'chore: 同步源码',
