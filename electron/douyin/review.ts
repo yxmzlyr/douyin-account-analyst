@@ -46,6 +46,8 @@ export async function fetchReviewScan(win: BrowserWindow, templateUrl?: string):
         rows.push({
           item_id: String(it.item_id || ''),
           item_title: String(it.item_title || '').slice(0, 60),
+          // item_title 常为空，文案在 desc 里；不带上它，明细列表会全是「（无标题）」
+          desc: String(it.desc || '').slice(0, 60),
           status_value: it.status_value,
           status: it.status || null,
           risk_infos: it.risk_infos || null,

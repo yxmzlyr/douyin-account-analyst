@@ -77,6 +77,12 @@ console.log('\n[2] 累加与明细')
   const big = accumulate(emptyScan(1), many)
   check('明细封顶 40 条', big.items.length === 40, `实际 ${big.items.length}`)
   check('计数不受封顶影响', big.deleted === 60, `实际 ${big.deleted}`)
+
+  // item_title 常为空，标题要能退回 desc
+  const noTitle = accumulate(emptyScan(1), [
+    { ...base, item_title: '', desc: '真正的文案在这里', status: { is_delete: true } }
+  ])
+  check('标题为空时退回 desc', noTitle.items[0]?.title === '真正的文案在这里', noTitle.items[0]?.title)
 }
 
 console.log('\n[3] 合规分')

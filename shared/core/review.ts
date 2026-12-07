@@ -19,6 +19,8 @@ export type { ReviewItem, ReviewKind, ReviewScan }
 export interface RawWorkItem {
   item_id?: string | number
   item_title?: string
+  /** 作品列表里 item_title 经常为空，真正的文案在 desc —— 归一化层也是先认 desc */
+  desc?: string
   status_value?: number
   status?: {
     is_delete?: boolean
@@ -76,7 +78,7 @@ export function accumulate(scan: ReviewScan, items: RawWorkItem[]): ReviewScan {
     if (next.items.length < 40) {
       next.items.push({
         id: String(item.item_id ?? ''),
-        title: String(item.item_title ?? '').slice(0, 40),
+        title: String(item.item_title || item.desc || '').slice(0, 40),
         kind,
         reason: reasonOf(item)
       })
