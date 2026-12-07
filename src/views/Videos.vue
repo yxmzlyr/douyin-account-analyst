@@ -75,6 +75,8 @@ const limitMap = computed(() => {
   return map
 })
 
+const hasReview = computed(() => Boolean(appState.bundle?.review))
+
 /** 审核中是"还没结论"，不算被限——它照样有分发，只是状态未定 */
 function limitedKind(kind: ReviewKind | undefined): boolean {
   return Boolean(kind) && kind !== 'reviewing'
@@ -227,12 +229,12 @@ onMounted(() => window.addEventListener('keydown', onKey))
             需关注 <span class="num">{{ counts.warn }}</span>
           </button>
           <button
-            v-if="counts.limit"
             class="seg-btn"
             :class="{ on: videosUi.filter === 'limit' }"
+            :title="hasReview ? '平台侧已处理或仍在审核的作品' : '同步一次后统计'"
             @click="videosUi.filter = 'limit'"
           >
-            被限 <span class="num">{{ counts.limit }}</span>
+            被限 <span class="num">{{ hasReview ? counts.limit : '—' }}</span>
           </button>
           <button class="seg-btn" :class="{ on: videosUi.filter === 'good' }" @click="videosUi.filter = 'good'">
             达标 <span class="num">{{ counts.good }}</span>
@@ -258,7 +260,13 @@ onMounted(() => window.addEventListener('keydown', onKey))
         </button>
 
         <p v-if="!rows.length" class="list-empty">
-          没有匹配的作品。换个关键词，或先同步一次真实数据。
+          <template v-if="videosUi.filter === 'limit' && !hasReview">
+            还没有平台审核数据。同步一次之后，这里会列出被限流、禁止推荐、已下架与仍在审核的作品。
+          </template>
+          <template v-else-if="videosUi.filter === 'limit'">
+            没有查到被平台处理的作品。这是好消息；审核中的作品仍会带标记出现在全部列表里。
+          </template>
+          <template v-else>没有匹配的作品。换个关键词，或先同步一次真实数据。</template>
         </p>
       </div>
 

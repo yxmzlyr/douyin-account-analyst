@@ -501,45 +501,52 @@ const syncedAt = computed(() => bundle.value?.profile?.lastSyncAt || appState.me
     </section>
 
     <!-- ④ 搜索入口 -->
-    <section v-if="searchPanel" class="sec">
+    <section class="sec">
       <div class="sec-head">
         <h2 class="sec-title"><span class="idx">04</span>搜索入口</h2>
         <span class="sec-note">有人主动搜到你，是站内认知的直接证据</span>
       </div>
 
-      <div class="search-row">
-        <div class="search-num">
-          <span class="search-label">账号搜索</span>
-          <b class="num">{{ num(searchPanel.account) }}</b>
-          <span class="search-unit">次</span>
+      <template v-if="searchPanel">
+        <div class="search-row">
+          <div class="search-num">
+            <span class="search-label">账号搜索</span>
+            <b class="num">{{ num(searchPanel.account) }}</b>
+            <span class="search-unit">次</span>
+          </div>
+          <div class="search-num">
+            <span class="search-label">作品搜索</span>
+            <b class="num">{{ num(searchPanel.post) }}</b>
+            <span class="search-unit">次</span>
+          </div>
+          <div v-if="searchPanel.profile !== null" class="search-num dim">
+            <span class="search-label">主页访问</span>
+            <b class="num">{{ num(searchPanel.profile) }}</b>
+            <span class="search-unit">次</span>
+          </div>
         </div>
-        <div class="search-num">
-          <span class="search-label">作品搜索</span>
-          <b class="num">{{ num(searchPanel.post) }}</b>
-          <span class="search-unit">次</span>
-        </div>
-        <div v-if="searchPanel.profile !== null" class="search-num dim">
-          <span class="search-label">主页访问</span>
-          <b class="num">{{ num(searchPanel.profile) }}</b>
-          <span class="search-unit">次</span>
-        </div>
-      </div>
 
-      <div v-if="searchPanel.series.length > 1" class="search-sparks">
-        <span
-          v-for="(s, i) in searchPanel.series"
-          :key="i"
-          class="spark"
-          :style="{ height: sparkHeight(s.count ?? 0, searchPanel.max) }"
-          :title="`${s.date}：${s.count ?? 0}`"
-        />
-      </div>
-      <div v-if="searchPanel.series.length > 1" class="search-axis">
-        <span>{{ searchPanel.series[0].date.slice(5) }}</span>
-        <span>{{ searchPanel.series[searchPanel.series.length - 1].date.slice(5) }}</span>
-      </div>
-      <p class="search-note">
-        搜索量小不代表内容差，只说明还没有人在搜你。想让这个数涨，最有效的做法是<strong>把账号名和选题关键词说进视频里</strong>。
+        <div v-if="searchPanel.series.length > 1" class="search-sparks">
+          <span
+            v-for="(s, i) in searchPanel.series"
+            :key="i"
+            class="spark"
+            :style="{ height: sparkHeight(s.count ?? 0, searchPanel.max) }"
+            :title="`${s.date}：${s.count ?? 0}`"
+          />
+        </div>
+        <div v-if="searchPanel.series.length > 1" class="search-axis">
+          <span>{{ searchPanel.series[0].date.slice(5) }}</span>
+          <span>{{ searchPanel.series[searchPanel.series.length - 1].date.slice(5) }}</span>
+        </div>
+        <p class="search-note">
+          搜索量小不代表内容差，只说明还没有人在搜你。想让这个数涨，最有效的做法是<strong>把账号名和选题关键词说进视频里</strong>。
+        </p>
+      </template>
+
+      <p v-else class="empty">
+        还没有账号级搜索数据。点右上角「同步数据」跑一次，这里会显示
+        <b>账号搜索、作品搜索、主页访问</b>三项与近 14 天走势（来自创作者中心「数据总览」）。
       </p>
     </section>
 

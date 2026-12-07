@@ -138,11 +138,21 @@ const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpe
       note="只查风险"
     />
 
-    <p v-if="review" class="platform-line">
-      <span class="platform-dot" :data-bad="review.deleted + review.prohibited + review.abnormal > 0" />
+    <p class="platform-line">
+      <span
+        v-if="review"
+        class="platform-dot"
+        :data-bad="review.deleted + review.prohibited + review.abnormal > 0"
+      />
+      <span v-else class="platform-dot" data-empty="true" />
       <span class="platform-label">平台审核</span>
-      {{ reviewText }}
-      <span v-if="review.reviewing" class="platform-sub">· {{ review.reviewing }} 条审核中不计入违规</span>
+      <template v-if="review">
+        {{ reviewText }}
+        <span v-if="review.reviewing" class="platform-sub">· {{ review.reviewing }} 条审核中不计入违规</span>
+      </template>
+      <template v-else>
+        尚未同步平台侧记录。同步一次后，这里会显示下架 / 禁止推荐 / 限流 / 审核中的条数，并参与合规分。
+      </template>
     </p>
 
     <div v-if="review && reviewItems.length" class="review-block">
@@ -1074,6 +1084,11 @@ const expertise = computed(() => (checked.value && text.value.trim() ? judgeExpe
 
 .platform-dot[data-bad='true'] {
   background: var(--bad, #b5342a);
+}
+
+.platform-dot[data-empty='true'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ink-3);
 }
 
 .platform-label {
