@@ -249,83 +249,48 @@ export async function captureAll(win: BrowserWindow, outDir: string): Promise<vo
   await wait(700)
   fs.writeFileSync(path.join(outDir, '22-narrow-overview.png'), (await win.webContents.capturePage()).toPNG())
 
-  // 主体色切换：点侧栏底部的真实按钮，验证浅色主题下的排版与对比度
+  // 三套皮肤都走顶栏的真实选择器，确认布局与页面组件能一起切换。
   win.setSize(1440, 920)
   await wait(500)
-  const switched = await win.webContents
-    .executeJavaScript(`(() => {
-      const btn = [...document.querySelectorAll('.theme-opt')].find(
-        (b) => b.getAttribute('aria-label') === '浅色主题'
-      )
-      btn?.click()
-      return Boolean(btn)
-    })()`)
-    .catch(() => false)
-  if (switched) {
-    await wait(800)
-    win.webContents.send('navigate', '/')
-    await wait(900)
-    fs.writeFileSync(path.join(outDir, '30-light-dashboard.png'), (await win.webContents.capturePage()).toPNG())
-    win.webContents.send('navigate', '/videos')
-    await wait(1100)
-    // 复位筛选与选中：上一步的"需关注"会留下空列表，拍出来验证不了三栏
+  const originalSkin = await win.webContents
+    .executeJavaScript(`document.documentElement.dataset.skin || 'studio'`)
+    .catch(() => 'studio')
+  const captureSkinRoute = async (skin: 'modern' | 'studio' | 'pro', route: string, name: string): Promise<void> => {
     await win.webContents.executeJavaScript(`(() => {
-      const all = [...document.querySelectorAll('.seg-btn')].find((b) => b.textContent.trim().startsWith('全部'))
-      all?.click()
-      return Boolean(all)
+      const select = document.querySelector('.skin-control select')
+      if (!select) return false
+      select.value = ${JSON.stringify(skin)}
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+      return true
     })()`)
-    await wait(600)
-    await win.webContents.executeJavaScript(`document.querySelector('.list-pane .item')?.click()`)
-    await wait(1000)
-    fs.writeFileSync(path.join(outDir, '31-light-videos.png'), (await win.webContents.capturePage()).toPNG())
-    win.webContents.send('navigate', '/settings')
-    await wait(900)
-    fs.writeFileSync(path.join(outDir, '32-light-settings.png'), (await win.webContents.capturePage()).toPNG())
-    win.webContents.send('navigate', '/compliance')
-    await wait(900)
-    fs.writeFileSync(path.join(outDir, '33-light-compliance.png'), (await win.webContents.capturePage()).toPNG())
-    win.webContents.send('navigate', '/curves')
-    await wait(1100)
-    fs.writeFileSync(path.join(outDir, '35-light-curves.png'), (await win.webContents.capturePage()).toPNG())
-    // 02 / 03 两块在浅色主题下的实际绘制：用标题定位而不是固定像素，
-    // 免得卡片高度一变就滚过头，标题被吸顶栏压住
-    const jumped = await win.webContents
-      .executeJavaScript(`(() => {
-        const head = [...document.querySelectorAll('.block-title')].find((h) =>
-          h.textContent.includes('02 ·')
-        )
-        const card = head?.closest('.block')
-        if (!card) return false
-        card.scrollIntoView({ block: 'start' })
-        return true
-      })()`)
-      .catch(() => false)
-    await wait(800)
-    fs.writeFileSync(path.join(outDir, '36-light-curves-retention.png'), (await win.webContents.capturePage()).toPNG())
-    if (jumped) {
-      // 再往下走一屏，把 03 和 04 的接缝一起拍进来
-      await win.webContents.executeJavaScript(`(() => {
-        const box = document.querySelector('.content-flow')
-        if (box) box.scrollTop = box.scrollTop + 620
-        return Boolean(box)
-      })()`)
-      await wait(700)
-      fs.writeFileSync(path.join(outDir, '37-light-curves-finish.png'), (await win.webContents.capturePage()).toPNG())
-    }
-
-    // 切回深色：既验证双向切换，也把用户偏好还原成默认值（截图会写进 localStorage）
-    await win.webContents
-      .executeJavaScript(`(() => {
-        const btn = [...document.querySelectorAll('.theme-opt')].find(
-          (b) => b.getAttribute('aria-label') === '深色主题'
-        )
-        btn?.click()
-        return Boolean(btn)
-      })()`)
-      .catch(() => false)
     await wait(700)
-    win.webContents.send('navigate', '/')
-    await wait(800)
-    fs.writeFileSync(path.join(outDir, '34-back-to-dark.png'), (await win.webContents.capturePage()).toPNG())
+    win.webContents.send('navigate', route)
+    await wait(route === '/videos' ? 1100 : 850)
+    if (route === '/videos') {
+      await win.webContents.executeJavaScript(`(() => {
+        const all = [...document.querySelectorAll('.seg-btn')].find((b) => b.textContent.trim().startsWith('全部'))
+        all?.click()
+        document.querySelector('.list-pane .item')?.click()
+      })()`)
+      await wait(800)
+    }
+    fs.writeFileSync(path.join(outDir, name), (await win.webContents.capturePage()).toPNG())
+  }
+
+  for (const skin of ['modern', 'studio', 'pro'] as const) {
+    const prefix = skin === 'modern' ? '30-modern' : skin === 'studio' ? '33-studio' : '36-pro'
+    await captureSkinRoute(skin, '/', `${prefix}-dashboard.png`)
+    await captureSkinRoute(skin, '/videos', `${prefix}-videos.png`)
+    await captureSkinRoute(skin, '/compliance', `${prefix}-compliance.png`)
+  }
+
+  if (originalSkin === 'modern' || originalSkin === 'studio' || originalSkin === 'pro') {
+    await win.webContents.executeJavaScript(`(() => {
+      const select = document.querySelector('.skin-control select')
+      if (!select) return
+      select.value = ${JSON.stringify(originalSkin)}
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })()`)
+    await wait(700)
   }
 }

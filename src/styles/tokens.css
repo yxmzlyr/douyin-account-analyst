@@ -2,57 +2,57 @@
 [data-theme='light'] {
   /* ---------- 表面 ----------
      暖白，不是冷白。三层靠明度差分级，不用阴影堆层级。 */
-  --bg: #f6f4ef;
-  --surface: #fffefb;
-  --surface-2: #faf8f3;
-  --surface-3: #f0eee5;
-  --surface-4: #e7e4da;
+  --bg: #faf9f5;
+  --surface: #ffffff;
+  --surface-2: #f7f5f0;
+  --surface-3: #eeece3;
+  --surface-4: #e6e2d6;
 
   /* ---------- 文字 ----------
      深灰，带一点暖，避开纯黑的屏幕感。 */
-  --ink: #21221e;
-  --ink-2: #4c4d46;
-  --sub: #6d6e66;
-  --muted: #96978e;
+  --ink: #1f1e1d;
+  --ink-2: #4a4741;
+  --sub: #6f6a60;
+  --muted: #948d81;
 
   /* ---------- 分隔 ---------- */
-  --line: #e4e1d7;
-  --line-strong: #d0ccbf;
+  --line: #e7e3d8;
+  --line-strong: #dcd7c9;
 
   /* ---------- 强调 ----------
      accent 是灰绿：导航选中、按钮、链接都用它，安静但明确。
      signal 是陶土红：只给"当前问题"和风险，全站不超过三处。 */
-  --accent: #5a7159;
-  --accent-ink: #3d503e;
-  --accent-soft: #edf1ea;
+  --accent: #c96442;
+  --accent-ink: #ffffff;
+  --accent-soft: #f6ece7;
   /* 柔色底上的文字：浅色是深绿，深色是暖金 */
-  --on-accent-soft: #3d503e;
+  --on-accent-soft: #a8674c;
 
-  --signal: #a4503a;
-  --signal-soft: #f8eeea;
+  --signal: #b1492f;
+  --signal-soft: #faeee8;
 
-  --good: #47694f;
-  --good-mid: #7a9a7f;
-  --good-soft: #edf3ee;
-  --warn: #8a6a2f;
-  --warn-soft: #f8f2e4;
-  --bad: #9c4535;
-  --bad-soft: #f9ece8;
+  --good: #5c6b4f;
+  --good-mid: #7e8f6f;
+  --good-soft: #eef0e5;
+  --warn: #a8763a;
+  --warn-soft: #f8f1e3;
+  --bad: #b1492f;
+  --bad-soft: #faeee8;
 
-  --gold: #8a6a35;
+  --gold: #9a7a3f;
 
   /* ---------- 圆角 ----------
      6 / 8 为主，不用软卡片那种 16+ */
-  --radius-sm: 4px;
-  --radius: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
+  --radius-sm: 6px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
 
   /* ---------- 阴影 ----------
      只留一层几乎看不见的浮起；能不用就不用。 */
-  --shadow-1: 0 1px 2px rgba(33, 34, 30, 0.04);
-  --shadow-2: 0 2px 6px rgba(33, 34, 30, 0.06);
-  --shadow-3: 0 10px 24px -18px rgba(33, 34, 30, 0.28);
+  --shadow-1: 0 1px 2px rgba(31, 30, 29, 0.05);
+  --shadow-2: 0 2px 8px rgba(31, 30, 29, 0.06);
+  --shadow-3: 0 12px 28px -20px rgba(31, 30, 29, 0.25);
 
   /* ---------- 间距 ----------
      8px 体系，四的倍数，只保留七档。 */
@@ -66,7 +66,7 @@
 
   --scroll-thumb: #d6d2c5;
   --scroll-thumb-hover: #c2bdae;
-  --selection: #e3eadf;
+  --selection: #f3e3dc;
 }
 
 /* ---------- 深色：复盘工作台 ----------
@@ -113,12 +113,129 @@
   --selection: #3a3a30;
 }
 
+/* Modern neutral palette with a restrained violet accent. */
+[data-skin='modern'] {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #f8f9fb;
+  --surface-3: #eef0f5;
+  --surface-4: #e6e9ef;
+  --ink: #252735;
+  --ink-2: #4e5262;
+  --sub: #73798a;
+  --muted: #9298a6;
+  --line: #e5e8ef;
+  --line-strong: #d6dae5;
+  --accent: #6258d8;
+  --accent-ink: #ffffff;
+  --accent-soft: #f0efff;
+  --on-accent-soft: #574dc9;
+  --signal: #bd594d;
+  --signal-soft: #fff0ee;
+  --good: #27815f;
+  --good-mid: #6c9d82;
+  --good-soft: #e9f7f0;
+  --warn: #a56e22;
+  --warn-soft: #fff4e2;
+  --bad: #bd594d;
+  --bad-soft: #fff0ee;
+  --gold: #a58554;
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --shadow-1: 0 1px 3px rgba(32, 37, 53, 0.06);
+  --shadow-2: 0 4px 12px rgba(32, 37, 53, 0.07);
+  --shadow-3: 0 12px 30px -18px rgba(32, 37, 53, 0.22);
+  --scroll-thumb: #d5d9e2;
+  --scroll-thumb-hover: #c2c7d3;
+  --selection: #ebe9ff;
+}
+
+/* Warm creator-studio palette selected as the default skin. */
+[data-skin='studio'] {
+  --bg: #f2eee9;
+  --surface: #fffdfa;
+  --surface-2: #f8f4ee;
+  --surface-3: #eee8df;
+  --surface-4: #e4dccf;
+  --ink: #292621;
+  --ink-2: #4e4941;
+  --sub: #817b74;
+  --muted: #a39a90;
+  --line: #e6ddd2;
+  --line-strong: #d5c8b9;
+  --accent: #dd7454;
+  --accent-ink: #ffffff;
+  --accent-soft: #faeee8;
+  --on-accent-soft: #a6533b;
+  --signal: #bf5546;
+  --signal-soft: #faeae5;
+  --good: #54866b;
+  --good-mid: #83a58c;
+  --good-soft: #edf5ee;
+  --warn: #ad7937;
+  --warn-soft: #f9f0df;
+  --bad: #bf5546;
+  --bad-soft: #faeae5;
+  --gold: #a48458;
+  --radius-sm: 5px;
+  --radius: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --shadow-1: 0 1px 3px rgba(71, 53, 37, 0.05);
+  --shadow-2: 0 5px 15px rgba(71, 53, 37, 0.06);
+  --shadow-3: 0 12px 30px -18px rgba(71, 53, 37, 0.23);
+  --scroll-thumb: #d7cec2;
+  --scroll-thumb-hover: #c6b9a9;
+  --selection: #f4e4dc;
+}
+
+/* Dark professional skin uses warm chartreuse only for primary actions. */
+[data-skin='pro'] {
+  --bg: #171a1e;
+  --surface: #20252a;
+  --surface-2: #252b30;
+  --surface-3: #2a3035;
+  --surface-4: #353c41;
+  --ink: #f1f0ea;
+  --ink-2: #d0d2cd;
+  --sub: #adb1ae;
+  --muted: #858d89;
+  --line: #30383c;
+  --line-strong: #414b4f;
+  --accent: #bbd078;
+  --accent-ink: #1d2418;
+  --accent-soft: #333c2b;
+  --on-accent-soft: #d2e4a0;
+  --signal: #e08d7e;
+  --signal-soft: #3c2e2b;
+  --good: #91c89e;
+  --good-mid: #6f9b7c;
+  --good-soft: #27372e;
+  --warn: #dbb877;
+  --warn-soft: #393225;
+  --bad: #e08d7e;
+  --bad-soft: #3c2e2b;
+  --gold: #d1b47b;
+  --radius-sm: 5px;
+  --radius: 9px;
+  --radius-lg: 10px;
+  --radius-xl: 13px;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.22);
+  --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.2);
+  --shadow-3: 0 12px 28px -18px rgba(0, 0, 0, 0.58);
+  --scroll-thumb: #454d50;
+  --scroll-thumb-hover: #596265;
+  --selection: #3b4431;
+}
+
 :root {
   /* ---------- 字体 ----------
      全站系统无衬线（中文用系统黑体），标题不再用衬线。
      --font-serif 保留为同一族，避免旧组件引用到衬线字体。 */
   --font: 'Microsoft YaHei UI', 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC', 'Segoe UI', sans-serif;
-  --font-serif: var(--font);
+  --font-serif: "Copernicus", "Tiempos Text", Georgia, "Songti SC", "Noto Serif SC", serif;
   --font-num: 'Cascadia Mono', 'SF Mono', Consolas, ui-monospace, monospace;
   --font-mono: 'Cascadia Mono', 'SF Mono', Consolas, ui-monospace, monospace;
 

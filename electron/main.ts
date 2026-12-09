@@ -17,6 +17,7 @@ import { activeProfile, invalidateCache } from './service'
  */
 
 const CAPTURE_MODE = process.argv.includes('--capture')
+const CAPTURE_DIR = process.argv.find((arg) => arg.startsWith('--capture-dir='))?.slice('--capture-dir='.length)
 /** 诊断用：不开界面，直接跑一次同步并记录耗时与抓到的接口 */
 const SYNC_TEST = process.argv.includes('--sync-test')
 /** 诊断用：用本机 mock 服务把读图链路（HTTP→校验→落库）整条跑一遍 */
@@ -138,7 +139,7 @@ if (!BYPASS_LOCK && !app.requestSingleInstanceLock()) {
 
     win.webContents.once('did-finish-load', async () => {
       if (CAPTURE_MODE) {
-        await captureAll(win, path.join(process.cwd(), '.capture'))
+        await captureAll(win, CAPTURE_DIR || path.join(process.cwd(), '.capture'))
         setTimeout(() => app.quit(), 300)
         return
       }
@@ -202,7 +203,7 @@ function createMainWindow(): BrowserWindow {
      * 标题栏、最小化/最大化/关闭改为界面自绘（见 App.vue 的 .win-ctrls）。
      */
     frame: false,
-    backgroundColor: '#17181a',
+    backgroundColor: '#f2eee9',
     title: '账号分析工作台',
     icon: appIcon(),
     autoHideMenuBar: true,

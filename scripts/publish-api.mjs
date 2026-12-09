@@ -75,6 +75,19 @@ function trackedFiles() {
 }
 
 /**
+ * 提交信息取本地最后一条，但工作区已经把版本号提上去时不能用旧那条——
+ * 否则 v0.11.0 的发布在仓库里挂着「fix(0.10.2)…」，翻历史完全对不上。
+ * 允许用 PUBLISH_COMMIT_MESSAGE 直接覆盖。
+ */
+function commitMessage() {
+  if (process.env.PUBLISH_COMMIT_MESSAGE) return process.env.PUBLISH_COMMIT_MESSAGE.trim()
+  const last = execFileSync('git', ['log', '-1', '--pretty=%B'], { cwd: ROOT, encoding: 'utf8' }).trim()
+  const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version
+  if (!version || last.includes(version)) return last
+  return `feat(${version}): 三套界面皮肤（现代浅色/工作室/专业深色），判断依据指向最低播放的非零作品`
+}
+
+/**
  * 空仓库的坑：Git Data API 的 blobs 在没有任何提交的仓库上会返回 409。
  * 解法是先用 Contents API 落一个文件，把 main 建出来，再走完整树覆盖。
  */
@@ -99,8 +112,15 @@ async function publishCode() {
 
   console.log('[2/4] 上传 blob（逐个内容寻址）…')
   const tree = []
+  // 工作区里已删除的被跟踪文件（例如清掉的 dist-probe 探针产物）不能读，
+  // 跳过即可：远端 tree 由本次提交整体重建，这些条目随之从仓库里消失。
+  const skipped = []
   for (const rel of files) {
     const abs = path.join(ROOT, rel)
+    if (!fs.existsSync(abs)) {
+      skipped.push(rel)
+      continue
+    }
     const buf = fs.readFileSync(abs)
     const blob = await api('POST', `/repos/${OWNER}/${REPO}/git/blobs`, {
       content: buf.toString('base64'),
@@ -108,6 +128,8 @@ async function publishCode() {
     })
     tree.push({ path: rel.split(path.sep).join('/'), mode: '100644', type: 'blob', sha: blob.sha })
   }
+
+  if (skipped.length) console.log(`  · 跳过 ${skipped.length} 个工作区已删除的文件：${skipped.join(', ')}`)
 
   console.log('[3/4] 建 tree 与 commit…')
   // 123 个条目一次性 POST 会被 GitHub 判 422（tree.sha ... is not a valid blob），
@@ -129,7 +151,7 @@ async function publishCode() {
   } catch {
     parents = []
   }
-  const message = execFileSync('git', ['log', '-1', '--pretty=%B'], { cwd: ROOT, encoding: 'utf8' }).trim()
+  const message = commitMessage()
   const commit = await api('POST', `/repos/${OWNER}/${REPO}/git/commits`, {
     message: message || 'chore: 同步源码',
     tree: newTree.sha,
@@ -188,17 +210,21 @@ async function publishRelease() {
       body: [
         '## 本次更新',
         '',
-        '**平台审核明细能看清是哪条了**',
-        '- 作品列表里 `item_title` 常为空，真正的文案在 `desc`；审核明细改为两者依次回退，不再出现「（无标题）」',
+        '**三套界面皮肤，顶栏直接切**',
+        '- 现代浅色 / 工作室 / 专业深色，右上角「皮肤」下拉即点即换，选择记在本机，下次启动还是它',
+        '- 切换在首帧之前完成，不会先闪一下默认配色再变色',
         '',
-        '**新功能不再"藏起来"（0.10.1 起）**',
-        '- 概览「搜索入口」、作品列表「被限」筛选、合规页「平台审核」三处常驻显示',
-        '- 没同步过时给明确的空态说明；「被限」未知显示 —，不再因为 0 条就隐藏',
+        '**工作室皮肤换了骨架**',
+        '- 主导航从左侧栏搬到顶栏：概览 / 作品 / 曲线 / 诊断 / 合规常驻，其余收进「更多」',
+        '- 左栏收窄成细轨，正文区更宽，表格和判断依据不再被挤',
         '',
-        '**数据面（0.10.0 起，这次真正看得见）**',
-        '- 账号级指标：播放、封面点击率、主页访问、投稿量、粉丝净增/取关/回访',
-        '- 搜索入口：账号搜索 / 作品搜索 + 14 天走势',
-        '- 平台审核：下架 / 禁止推荐 / 限流 / 审核中，接入合规分与作品标记',
+        '**深浅换肤是真换，不是滤镜**',
+        '- 窗口底色随皮肤一起切（浅色 #f2eee9 / #eff1f4，深色 #171a1e），无边框标题栏不再有白边',
+        '- 概览、作品复盘（三栏）、合规三个重页面在三套皮肤下逐页截图验收，无错位、无溢出',
+        '',
+        '**判断依据对齐了同一件事**',
+        '- 分发不足时，证据统一指向「最低播放的非零作品」：0 播放通常只是数据还没回传，拿它判断留存会得出错误结论',
+        '- 「这 5 条」改为按实际条数显示，不足 5 条时不再说成 5 条',
         '',
         '安装包下载后直接覆盖安装，本机数据与登录态自动保留。'
       ].join('\n'),

@@ -24,29 +24,37 @@ const NAV = [
   { path: '/connect', label: '数据源', icon: 'plug' },
   { path: '/settings', label: '设置', icon: 'sliders' }
 ]
+const TOP_NAV = NAV.filter((item) => ['/', '/videos', '/curves', '/diagnose', '/compliance'].includes(item.path))
+const MORE_NAV = NAV.filter((item) => !TOP_NAV.includes(item))
 
 const isDemo = computed(() => appState.bundle?.isDemo ?? false)
 
-/**
- * 主题：全站只有一个外壳，深浅两套 token 在 tokens.css 里各写一份，
- * 组件一律用变量取色，所以切换只需要改根节点的 data-theme。
- * 默认深色（复盘工作台是主场景），浅色是白天快速浏览用的第二形态。
- */
-const THEME_KEY = 'aa.theme'
-type Theme = 'dark' | 'light'
+type Skin = 'modern' | 'studio' | 'pro'
 
-function readTheme(): Theme {
-  return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
+const SKIN_KEY = 'aa.skin'
+const SKINS: { id: Skin; label: string }[] = [
+  { id: 'modern', label: '现代浅色' },
+  { id: 'studio', label: '工作室' },
+  { id: 'pro', label: '专业深色' }
+]
+
+function isSkin(value: string): value is Skin {
+  return SKINS.some((skin) => skin.id === value)
 }
 
-const theme = ref<Theme>(readTheme())
-const isDark = computed(() => theme.value === 'dark')
+function readSkin(): Skin {
+  const stored = localStorage.getItem(SKIN_KEY)
+  return stored && isSkin(stored) ? stored : 'studio'
+}
+
+const skin = ref<Skin>(readSkin())
 const isDesk = computed(() => route.name === 'videos')
 const title = computed(() => (route.meta.title as string) ?? '概览')
 const desc = computed(() => (route.meta.desc as string) ?? '')
 
 const update = ref<{ status: string; message: string; percent?: number } | null>(null)
 const menuOpen = ref(false)
+const moreNavOpen = ref(false)
 
 const profiles = computed(() => appState.meta?.profiles ?? [])
 const currentProfile = computed(
@@ -59,6 +67,7 @@ function initial(name: string | undefined): string {
 
 function closeMenu(): void {
   menuOpen.value = false
+  moreNavOpen.value = false
 }
 
 async function pickProfile(id: string): Promise<void> {
@@ -103,33 +112,28 @@ async function doUpdateCheck(): Promise<void> {
   notify(res.message)
 }
 
-/**
- * 主题写在 <html> 上，token 层统一覆盖，组件代码不感知明暗。
- * 同时把窗口底色一起换掉：否则拖动窗口边缘时会先露出另一套主题的颜色。
- */
-function applyTheme(): void {
-  document.documentElement.dataset.theme = theme.value
-  void api.setWindowBg(theme.value === 'dark' ? '#17181a' : '#f6f4ef')
+function applySkin(): void {
+  const dark = skin.value === 'pro'
+  document.documentElement.dataset.skin = skin.value
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  void api.setWindowBg(dark ? '#171a1e' : skin.value === 'studio' ? '#f2eee9' : '#eff1f4')
 }
 
-/**
- * 切主题时给全站 240ms 的颜色过渡，避免炭灰直接闪成暖白。
- * 过渡类只在切换瞬间挂上，常驻会让滚动和悬停都变钝。
- */
 let themeTimer = 0
-function setTheme(next: Theme): void {
-  if (next === theme.value) return
+function setSkin(next: Skin): void {
+  if (next === skin.value) return
   const root = document.documentElement
   root.classList.add('theme-switching')
   window.clearTimeout(themeTimer)
   themeTimer = window.setTimeout(() => root.classList.remove('theme-switching'), 240)
-  theme.value = next
-  localStorage.setItem(THEME_KEY, next)
-  applyTheme()
+  skin.value = next
+  localStorage.setItem(SKIN_KEY, next)
+  applySkin()
 }
 
-function toggleTheme(): void {
-  setTheme(isDark.value ? 'light' : 'dark')
+function onSkinChange(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value
+  if (isSkin(value)) setSkin(value)
 }
 /* ---------- 自绘标题栏 ---------- */
 const maximized = ref(false)
@@ -156,8 +160,8 @@ function onBarDblClick(e: MouseEvent): void {
   winToggleMax()
 }
 
-/* 首帧之前就把主题定下来，避免先画深色再跳浅色 */
-applyTheme()
+/* 首帧之前就应用完整皮肤，避免先画出默认配色再切换。 */
+applySkin()
 
 onMounted(async () => {
   api.onNav?.((path) => router.push(path))
@@ -186,7 +190,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app" data-layout="desk">
+  <div class="app" data-layout="desk" :data-skin="skin">
     <!-- 窄导航栏：全站一致，顺序与名称不随页面变化 -->
     <aside class="rail">
       <RouterLink to="/" class="rail-brand" title="账号分析工作台">
@@ -195,6 +199,7 @@ onBeforeUnmount(() => {
           <path d="M5.4 5.9h21.2L18.1 17.9v3.2h-4.2v-3.2L5.4 5.9Z" fill="var(--ink)" />
           <rect x="13.9" y="21.1" width="4.2" height="5.4" rx="1.4" fill="var(--accent)" />
         </svg>
+        <span class="bn">账号分析</span>
       </RouterLink>
       <nav class="rail-nav" aria-label="主导航">
         <RouterLink
@@ -204,37 +209,13 @@ onBeforeUnmount(() => {
           class="rail-item"
           :class="{ active: item.path === '/' ? route.path === '/' : route.path.startsWith(item.path) }"
           :title="item.label"
+          :aria-label="item.label"
         >
           <Icon :name="item.icon" :size="17" />
           <span>{{ item.label }}</span>
         </RouterLink>
       </nav>
       <div class="rail-foot">
-        <!-- 主体色切换：两档并列，当前档位高亮，不做成滑块省得猜 -->
-        <div class="theme-switch" role="group" aria-label="主题切换">
-          <button
-            class="theme-opt"
-            :class="{ on: !isDark }"
-            type="button"
-            title="浅色主题"
-            aria-label="浅色主题"
-            :aria-pressed="!isDark"
-            @click="setTheme('light')"
-          >
-            <Icon name="sun" :size="13" />
-          </button>
-          <button
-            class="theme-opt"
-            :class="{ on: isDark }"
-            type="button"
-            title="深色主题"
-            aria-label="深色主题"
-            :aria-pressed="isDark"
-            @click="setTheme('dark')"
-          >
-            <Icon name="moon" :size="13" />
-          </button>
-        </div>
         <span class="rail-avatar" :title="currentProfile?.name ?? '未连接账号'">{{ initial(currentProfile?.name) }}</span>
       </div>
     </aside>
@@ -246,7 +227,51 @@ onBeforeUnmount(() => {
           <span class="crumb-page">{{ title }}</span>
           <span v-if="desc" class="crumb-desc">{{ desc }}</span>
         </div>
+        <RouterLink to="/" class="desk-brand" title="账号分析工作台">
+          <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect width="32" height="32" rx="7" fill="var(--accent)" />
+            <path d="M5.4 5.9h21.2L18.1 17.9v3.2h-4.2v-3.2L5.4 5.9Z" fill="var(--accent-ink)" />
+            <rect x="13.9" y="21.1" width="4.2" height="5.4" rx="1.4" fill="var(--accent-ink)" />
+          </svg>
+          <span>账号分析</span>
+        </RouterLink>
+        <nav v-if="skin === 'studio'" class="top-nav" aria-label="主导航">
+          <RouterLink
+            v-for="item in TOP_NAV"
+            :key="item.path"
+            :to="item.path"
+            :class="{ active: item.path === '/' ? route.path === '/' : route.path.startsWith(item.path) }"
+            :title="item.label"
+          >
+            <Icon :name="item.icon" :size="14" />
+            <span>{{ item.label }}</span>
+          </RouterLink>
+          <div class="top-more-wrap" @click.stop>
+            <button class="top-more" :aria-expanded="moreNavOpen" @click="moreNavOpen = !moreNavOpen">
+              更多 <Icon name="chevron" :size="12" />
+            </button>
+            <Transition name="menu">
+              <div v-if="moreNavOpen" class="top-more-menu">
+                <RouterLink
+                  v-for="item in MORE_NAV"
+                  :key="item.path"
+                  :to="item.path"
+                  @click="moreNavOpen = false"
+                >
+                  <Icon :name="item.icon" :size="14" />
+                  {{ item.label }}
+                </RouterLink>
+              </div>
+            </Transition>
+          </div>
+        </nav>
         <div class="desk-actions">
+          <label class="skin-control" title="切换界面皮肤">
+            <Icon name="sliders" :size="13" />
+            <select aria-label="界面皮肤" :value="skin" @change="onSkinChange">
+              <option v-for="option in SKINS" :key="option.id" :value="option.id">{{ option.label }}</option>
+            </select>
+          </label>
           <RouterLink v-if="isDemo" to="/connect" class="demo-chip" title="连接账号后自动切换为真实数据">
             演示数据
           </RouterLink>
@@ -376,14 +401,14 @@ onBeforeUnmount(() => {
 
 /* ---------- 深色：窄导航栏 ---------- */
 .rail {
-  width: 72px;
+  width: 236px;
   flex: none;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 12px 0 14px;
-  background: var(--surface);
-  border-right: 1px solid var(--line);
+  align-items: stretch;
+  padding: 14px 12px 14px;
+  background: var(--surface-3);
+  border-right: 0;
   /* 无边框窗口：侧栏空白处也能拖动窗口，链接与按钮区域内恢复可点击 */
   -webkit-app-region: drag;
 }
@@ -395,11 +420,27 @@ onBeforeUnmount(() => {
 }
 
 .rail-brand {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 6px 18px;
+  padding: 4px 0;
+}
+
+.rail-brand .bn {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  color: var(--ink);
+  letter-spacing: 0.01em;
+}
+
+.rail-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
 }
 
 .rail-nav {
@@ -424,71 +465,40 @@ onBeforeUnmount(() => {
 .rail-item {
   position: relative;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 3px;
-  padding: 8px 0 7px;
-  font-size: 10.5px;
-  color: var(--muted);
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  color: var(--ink-2);
   transition: color 0.16s var(--ease), background 0.16s var(--ease);
 }
 
 .rail-item:hover {
-  color: var(--ink-2);
-  background: var(--surface-2);
+  color: var(--ink);
+  background: rgba(31, 30, 29, 0.04);
 }
 
 .rail-item.active {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
 }
 
 .rail-item.active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  background: var(--accent);
+  display: none;
 }
 
 .rail-foot {
   margin-top: auto;
   padding-top: 10px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
-}
-
-/* 主体色切换：两档并列、当前档高亮，比滑块更直观 */
-.theme-switch {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius);
-  border: 1px solid var(--line);
-  background: var(--surface-2);
-}
-
-.theme-opt {
-  display: grid;
-  place-items: center;
-  width: 25px;
-  height: 23px;
-  border-radius: 3px;
-  color: var(--muted);
-  transition: color 0.16s var(--ease), background 0.16s var(--ease);
-}
-
-.theme-opt:hover {
-  color: var(--ink-2);
-}
-
-.theme-opt.on {
-  color: var(--accent);
-  background: var(--accent-soft);
 }
 
 .rail-avatar {
@@ -580,6 +590,87 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
+.skin-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--sub);
+  -webkit-app-region: no-drag;
+}
+
+.skin-control select {
+  max-width: 96px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.desk-brand,
+.top-nav {
+  display: none;
+}
+
+.top-more-wrap {
+  position: relative;
+}
+
+.top-more {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  color: var(--sub);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.top-more:hover,
+.top-more[aria-expanded='true'] {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.top-more-menu {
+  position: absolute;
+  top: 39px;
+  right: 0;
+  z-index: 45;
+  width: 184px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+}
+
+.top-more-menu a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  color: var(--sub);
+  font-size: 12px;
+}
+
+.top-more-menu a:hover,
+.top-more-menu a.router-link-active {
+  background: var(--accent-soft);
+  color: var(--on-accent-soft);
+}
+
 .desk-account {
   font-size: 12px;
   color: var(--sub);
@@ -611,6 +702,189 @@ onBeforeUnmount(() => {
 
 .content-fixed {
   overflow: hidden;
+}
+
+/* ---------- Skin layouts ---------- */
+.app[data-skin='modern'] .rail {
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+
+.app[data-skin='studio'] {
+  flex-direction: column;
+}
+
+.app[data-skin='studio'] .rail {
+  display: none;
+}
+
+.app[data-skin='studio'] .deskbar {
+  height: 62px;
+  padding: 0 18px;
+  gap: 11px;
+  background: var(--surface);
+}
+
+.app[data-skin='studio'] .desk-crumb {
+  display: none;
+}
+
+.app[data-skin='studio'] .desk-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+
+.app[data-skin='studio'] .top-nav {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 2px;
+  min-width: 180px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-app-region: no-drag;
+}
+
+.app[data-skin='studio'] .top-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.app[data-skin='studio'] .top-nav > a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--sub);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.app[data-skin='studio'] .top-nav > a:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.app[data-skin='studio'] .top-nav > a.active {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.app[data-skin='studio'] .top-nav > a.active::after {
+  position: absolute;
+  right: 9px;
+  bottom: -8px;
+  left: 9px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  content: '';
+}
+
+.app[data-skin='studio'] .desk-actions {
+  flex: none;
+  gap: 8px;
+}
+
+.app[data-skin='studio'] .sync-time {
+  display: none;
+}
+
+.app[data-skin='studio'] .content-flow {
+  padding: 24px 36px 48px;
+}
+
+.app[data-skin='studio'] .content-flow > * {
+  max-width: 1320px;
+}
+
+.app[data-skin='pro'] .rail {
+  width: 72px;
+  align-items: center;
+  padding: 12px 7px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+
+.app[data-skin='pro'] .rail-brand {
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  margin: 0 auto 16px;
+  padding: 0;
+}
+
+.app[data-skin='pro'] .rail-brand .bn {
+  display: none;
+}
+
+.app[data-skin='pro'] .rail-nav {
+  align-items: center;
+  gap: 5px;
+}
+
+.app[data-skin='pro'] .rail-item {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: 56px;
+  height: 44px;
+  padding: 3px 1px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.app[data-skin='pro'] .rail-item.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+
+.app[data-skin='pro'] .rail-item.active::before {
+  display: none;
+}
+
+.app[data-skin='pro'] .rail-foot {
+  justify-content: center;
+}
+
+.app[data-skin='pro'] .deskbar {
+  background: var(--surface);
+}
+
+@media (max-width: 1240px) {
+  .app[data-skin='studio'] .deskbar {
+    gap: 7px;
+    padding-right: 10px;
+    padding-left: 12px;
+  }
+
+  .app[data-skin='studio'] .desk-brand span {
+    display: none;
+  }
+
+  .app[data-skin='studio'] .desk-actions {
+    gap: 5px;
+  }
+
+  .app[data-skin='studio'] .account-pill {
+    max-width: 145px;
+  }
+
+  .app[data-skin='studio'] .win-ctrls {
+    padding-left: 5px;
+  }
 }
 
 .loading {

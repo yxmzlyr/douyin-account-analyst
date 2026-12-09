@@ -96,6 +96,10 @@ const worstVideo = computed(() =>
   videos.value.length ? [...videos.value].sort((a, b) => a.metrics.playCount - b.metrics.playCount)[0] : null
 )
 
+/** 当前问题若是分发不足，所有证据都必须指向最低播放的非零作品。
+ * 0 播放通常代表数据尚未回传，不能拿它替代已经进入分发的作品做留存判断。 */
+const focusVideo = computed(() => stuckSorted.value[0] ?? worstVideo.value)
+
 /** 播放最高的那条：用来对比"同一批内容，播放能差多少" */
 const bestVideo = computed(() =>
   videos.value.length ? [...videos.value].sort((a, b) => b.metrics.playCount - a.metrics.playCount)[0] : null
@@ -121,8 +125,8 @@ const verdict = computed(() => {
   if (!videos.value.length) {
     return { main: '还没有作品数据', sub: '连接抖音创作者中心同步一次，这里就会出现今天的判断' }
   }
-  if (stuck.value.length && worstVideo.value) {
-    const low = worstVideo.value
+  if (stuck.value.length && focusVideo.value) {
+    const low = focusVideo.value
     const raw = playMedian.value && low.metrics.playCount > 0 ? Math.round((low.metrics.playCount / playMedian.value) * 100) : 0
     // 低于 1% 时四舍五入会变成 0%，那等于说"没播放"，与事实不符
     const ratio = raw === 0 ? 1 : raw
@@ -153,8 +157,8 @@ const verdict = computed(() => {
 const why = computed<string[]>(() => {
   if (!videos.value.length) return ['同步之后，这里会给出今天该改的那一处，以及判断的依据。']
 
-  if (stuck.value.length && worstVideo.value) {
-    const low = worstVideo.value
+  if (stuck.value.length && focusVideo.value) {
+    const low = focusVideo.value
     const best = bestVideo.value
     const st = retentionState()
     const usual = playMedian.value ? num(Math.round(playMedian.value)) : '—'
@@ -211,7 +215,8 @@ const stuckNote = computed(() => {
   const cut = Math.round(playMedian.value * 0.3)
   const rest = stuckSorted.value.length - top.length
   const tail = rest > 0 ? `剩下 ${rest} 条也没到 ${num(cut)}。` : ''
-  return `这 5 条里最高的只有 ${num(max)} 播放，你平时一条能跑到 ${num(usual)} 左右。${tail}`
+  const countLabel = stuckSorted.value.length < 5 ? `这 ${stuckSorted.value.length} 条` : '这 5 条'
+  return `${countLabel}里最高的只有 ${num(max)} 播放，你平时一条能跑到 ${num(usual)} 左右。${tail}`
 })
 
 const avg = (arr: number[]) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null)
@@ -221,7 +226,7 @@ const avg = (arr: number[]) => (arr.length ? arr.reduce((x, y) => x + y, 0) / ar
  * 旧版取全账号平均值，会出现「判断说没留住、凭据说都过了健康线」的矛盾。
  */
 const evidenceScope = computed<{ vids: Video[]; label: string } | null>(() => {
-  const low = worstVideo.value
+  const low = focusVideo.value
   if (stuck.value.length && low && hasRetention(low)) return { vids: [low], label: '这条作品' }
   const set = stuck.value.filter(hasRetention)
   if (set.length) return { vids: set, label: `偏低的 ${set.length} 条` }
