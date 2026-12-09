@@ -1,4 +1,5 @@
 @echo off
+chcp 65001 >nul
 setlocal enabledelayedexpansion
 title Push AccountAnalyst to GitHub
 cd /d "%~dp0.."
@@ -11,9 +12,9 @@ if not defined GITBIN if exist "%ProgramFiles%\Git\cmd\git.exe" set "GITBIN=%Pro
 if not defined GITBIN if exist "%ProgramFiles(x86)%\Git\cmd\git.exe" set "GITBIN=%ProgramFiles(x86)%\Git\cmd\git.exe"
 
 if not defined GITBIN (
-  echo [X] Ã»ÕÒµ½ git.exe
-  echo     ÒÑ³¢ÊÔ£ºWorkBuddy ×Ô´ø Git¡¢Program Files\Git
-  echo     ÇëÏÈ°²×° Git for Windows ºóÔÙÔËĞĞ±¾½Å±¾¡£
+  echo [X] æ²¡æ‰¾åˆ° git.exe
+  echo     å·²å°è¯•ï¼šWorkBuddy è‡ªå¸¦ Gitã€Program Files\Git
+  echo     è¯·å…ˆå®‰è£… Git for Windows åå†è¿è¡Œæœ¬è„šæœ¬ã€‚
   pause
   exit /b 1
 )
@@ -23,30 +24,30 @@ set "PATH=%GITDIR%;%PATH%"
 
 echo.
 echo git  : %GITBIN%
-echo ²Ö¿â : https://github.com/yxmzlyr/douyin-account-analyst
+echo ä»“åº“ : https://github.com/yxmzlyr/douyin-account-analyst
 echo.
 
-echo [1/3] ÉèÖÃÔ¶³ÌµØÖ·
+echo [1/3] è®¾ç½®è¿œç¨‹åœ°å€
 "%GITBIN%" remote remove origin >nul 2>&1
 "%GITBIN%" remote add origin https://github.com/yxmzlyr/douyin-account-analyst.git
 "%GITBIN%" remote -v
 
 echo.
-echo [2/3] ·ÖÖ§¸ÄÎª main
+echo [2/3] åˆ†æ”¯æ”¹ä¸º main
 "%GITBIN%" branch -M main
 
 echo.
-echo [3/3] ÍÆËÍ£¨ÂíÉÏ»áµ¯³ö GitHub µÇÂ¼´°¿Ú£¬µÇÂ¼Äã×Ô¼ºµÄÕËºÅ£©
+echo [3/3] æ¨é€ï¼ˆé©¬ä¸Šä¼šå¼¹å‡º GitHub ç™»å½•çª—å£ï¼Œç™»å½•ä½ è‡ªå·±çš„è´¦å·ï¼‰
 "%GITBIN%" push -u origin main
 
 if errorlevel 1 (
   echo.
-  echo [X] ÍÆËÍÊ§°Ü¡£³£¼ûÔ­Òò£º
-  echo     1. µÇÂ¼´°¿ÚÀïÈ¡ÏûÁËÊÚÈ¨ - ÖØĞÂÔËĞĞ±¾½Å±¾¼´¿É
-  echo     2. ²Ö¿âÒÑ´æÔÚÍ¬ÃûÎÄ¼ş - µ½ GitHub ÉÏÈ·ÈÏ²Ö¿âÊÇ¿ÕµÄ
+  echo [X] æ¨é€å¤±è´¥ã€‚å¸¸è§åŸå› ï¼š
+  echo     1. ç™»å½•çª—å£é‡Œå–æ¶ˆäº†æˆæƒ - é‡æ–°è¿è¡Œæœ¬è„šæœ¬å³å¯
+  echo     2. ä»“åº“å·²å­˜åœ¨åŒåæ–‡ä»¶ - åˆ° GitHub ä¸Šç¡®è®¤ä»“åº“æ˜¯ç©ºçš„
 ) else (
   echo.
-  echo [OK] ÍÆËÍÍê³É£ºhttps://github.com/yxmzlyr/douyin-account-analyst
+  echo [OK] æ¨é€å®Œæˆï¼šhttps://github.com/yxmzlyr/douyin-account-analyst
 )
 
 echo.
