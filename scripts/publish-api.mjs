@@ -105,6 +105,22 @@ async function ensureInitialized() {
   })
 }
 
+/**
+ * 从 git 索引取内容，而不是读磁盘。
+ *
+ * 磁盘上是 CRLF，索引里是 LF（.gitattributes 的 `* text=auto eol=lf` 归一过的），
+ * 直接上传磁盘字节会让远端 tree 和本地 tree 永久对不上：每发一版都产生几十个
+ * 「内容没变、sha 却变了」的 blob，翻历史时分不清哪次是真改动。
+ * 索引才是这次提交真正要发布的东西；GitHub 按同样的 sha1 算 blob，对得上就能逐字节核验。
+ */
+function readIndexBlob(rel) {
+  return execFileSync('git', ['show', `:${rel}`], {
+    cwd: ROOT,
+    encoding: 'buffer',
+    maxBuffer: 256 * 1024 * 1024
+  })
+}
+
 async function publishCode() {
   const files = trackedFiles()
   console.log(`[1/4] 读取 ${files.length} 个文件…`)
@@ -115,13 +131,21 @@ async function publishCode() {
   // 工作区里已删除的被跟踪文件（例如清掉的 dist-probe 探针产物）不能读，
   // 跳过即可：远端 tree 由本次提交整体重建，这些条目随之从仓库里消失。
   const skipped = []
+  const fromDisk = []
   for (const rel of files) {
     const abs = path.join(ROOT, rel)
     if (!fs.existsSync(abs)) {
       skipped.push(rel)
       continue
     }
-    const buf = fs.readFileSync(abs)
+    let buf
+    try {
+      buf = readIndexBlob(rel)
+    } catch {
+      // 索引里取不到（未暂存的删除、稀疏检出等）就退回磁盘，宁可发布也不整批失败
+      buf = fs.readFileSync(abs)
+      fromDisk.push(rel)
+    }
     const blob = await api('POST', `/repos/${OWNER}/${REPO}/git/blobs`, {
       content: buf.toString('base64'),
       encoding: 'base64'
@@ -130,6 +154,7 @@ async function publishCode() {
   }
 
   if (skipped.length) console.log(`  · 跳过 ${skipped.length} 个工作区已删除的文件：${skipped.join(', ')}`)
+  if (fromDisk.length) console.log(`  · ${fromDisk.length} 个文件索引里没有，退回磁盘读取：${fromDisk.join(', ')}`)
 
   console.log('[3/4] 建 tree 与 commit…')
   // 123 个条目一次性 POST 会被 GitHub 判 422（tree.sha ... is not a valid blob），
