@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>C · 报告 — Naive UI</title>
+<style>
+  :root{
+    --bg:#fbfaf7; --paper:#ffffff; --line:#e6e2da; --line-2:#d7d2c7;
+    --ink-1:#1f1d1a; --ink-2:#514c44; --ink-3:#8b857a;
+    --accent:#9a6b3f; --bad:#b1492f; --ok:#3f7c5a;
+    --serif:"Source Han Serif SC","Noto Serif SC",Georgia,serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink-1);
+    font:15px/1.9 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+
+  /* 顶栏极轻，只有一条 hairline */
+  .bar{height:50px;display:flex;align-items:center;gap:16px;padding:0 32px;
+    border-bottom:1px solid var(--line);background:rgba(251,250,247,.9);position:sticky;top:0;z-index:4}
+  .bar .b1{font-size:13px;color:var(--ink-3)}
+  .bar .b1 b{color:var(--ink-2);font-weight:400}
+  .bar .sp{flex:1}
+  .pill{height:28px;display:inline-flex;align-items:center;padding:0 13px;border-radius:14px;
+    border:1px solid var(--line-2);font-size:12.5px;color:var(--ink-2);background:var(--paper);cursor:pointer}
+  .pill.on{background:var(--ink-1);color:#fbfaf7;border-color:transparent}
+
+  /* 正文：报告宽度 */
+  .page{max-width:680px;margin:0 auto;padding:52px 24px 110px;background:var(--bg)}
+
+  /* 报告头 */
+  .doc-head{padding-bottom:26px;border-bottom:2px solid var(--ink-1)}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--ink-3);
+    text-transform:uppercase}
+  h1{font-family:var(--serif);font-size:30px;line-height:1.35;font-weight:400;
+    margin:16px 0 18px;letter-spacing:.005em}
+  .byline{display:flex;gap:18px;font-size:12.5px;color:var(--ink-3)}
+  .byline span b{font-family:var(--mono);color:var(--ink-2);font-weight:400}
+
+  /* 摘要：报告的第一段，用衬线，不用字重 */
+  .abstract{margin:30px 0 0;font-size:16.5px;line-height:1.95;color:var(--ink-1);
+    font-family:var(--serif)}
+  .abstract em{font-style:normal;background:linear-gradient(transparent 62%,rgba(154,107,63,.18) 62%)}
+
+  /* 关键数字：横向四格，靠竖线分隔，不做卡片 */
+  .nums{display:grid;grid-template-columns:repeat(4,1fr);margin:38px 0 8px;
+    border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .nums .n{padding:18px 16px 16px;border-left:1px solid var(--line)}
+  .nums .n:first-child{border-left:0;padding-left:0}
+  .nums .lb{font-size:11.5px;color:var(--ink-3)}
+  .nums .vl{font-family:var(--serif);font-size:26px;line-height:1.2;margin-top:6px}
+  .nums .vl.na{font-size:15px;font-family:inherit;color:var(--ink-3);padding-top:8px}
+  .nums .df{font-size:11.5px;color:var(--ink-3);margin-top:4px}
+  .nums .df[data-bad]{color:var(--bad)}
+
+  /* 章节：罗马序号 + 衬线小标题 */
+  h2{font-family:var(--serif);font-size:17px;font-weight:400;margin:44px 0 4px;
+    display:flex;align-items:baseline;gap:12px}
+  h2 i{font-family:var(--mono);font-style:normal;font-size:11px;color:var(--ink-3);letter-spacing:.1em}
+  h2::after{content:"";flex:1;height:1px;background:var(--line);transform:translateY(-4px)}
+  p.txt{margin-top:14px;color:var(--ink-2);line-height:1.95}
+
+  /* 闸门：编号段落而不是表格 */
+  .gates{margin-top:18px}
+  .g{margin-bottom:20px}
+  .g .gh{display:flex;align-items:baseline;gap:10px;font-size:14px;color:var(--ink-1)}
+  .g .gh .idx{font-family:var(--mono);font-size:11px;color:var(--accent)}
+  .g .gh .val{margin-left:auto;font-family:var(--mono);font-size:12.5px;color:var(--ink-3)}
+  .g .gd{margin:6px 0 0 26px;font-size:13.5px;color:var(--ink-3);line-height:1.8}
+  .rule{height:4px;margin:9px 0 0 26px;background:var(--line);border-radius:2px;overflow:hidden}
+  .rule i{display:block;height:100%;background:var(--ink-2);opacity:.5}
+
+  /* 动作：真正的编号清单，缩进明显 */
+  .acts{margin-top:20px;counter-reset:a}
+  .acts .a{counter-increment:a;position:relative;padding:0 0 22px 40px}
+  .acts .a::before{content:counter(a,decimal-leading-zero);position:absolute;left:0;top:2px;
+    font-family:var(--mono);font-size:12px;color:var(--accent)}
+  .acts .a .t{font-size:15px;color:var(--ink-1);line-height:1.7}
+  .acts .a .d{margin-top:6px;font-size:13.5px;color:var(--ink-3);line-height:1.85}
+
+  /* 页脚口径 */
+  .note{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);
+    font-size:12px;color:var(--ink-3);line-height:1.95}
+  .note b{color:var(--ink-2);font-weight:400}
+</style>
+</head>
+<body>
+  <div class="bar">
+    <span class="b1">报告 / <b>2026-12-07 · 曲面屏夹具</b></span>
+    <span class="sp"></span>
+    <span class="pill">上一条</span>
+    <span class="pill">下一条</span>
+    <span class="pill on">同步数据</span>
+  </div>
+
+  <div class="page">
+    <div class="doc-head">
+      <div class="kicker">单条作品 · 复盘报告</div>
+      <h1>曲面显示器装配夹具如何快速改版？3D打印能先上产线试吗？</h1>
+      <div class="byline">
+        <span>发布 <b>12-07 18:39</b></span>
+        <span>时长 <b>0:30</b></span>
+        <span>样本 <b>1 天</b></span>
+        <span>判定 <b>待观察</b></span>
+      </div>
+    </div>
+
+    <p class="abstract">
+      这条播放 126，账号中位数 764，差 6.1 倍；但留存数据<em>要到明天才回填</em>，
+      现在分不清是“推不出去”还是“点开就走”。两件事的改法完全相反，
+      所以今天先别动片子——只改入口。
+    </p>
+
+    <div class="nums">
+      <div class="n">
+        <div class="lb">播放</div><div class="vl">126</div>
+        <div class="df" data-bad">低于中位 6.1 倍</div>
+      </div>
+      <div class="n">
+        <div class="lb">点赞 / 互动率</div><div class="vl">1 / 0.79%</div>
+        <div class="df">与播放同比例偏低</div>
+      </div>
+      <div class="n">
+        <div class="lb">2 秒跳出</div><div class="vl na">次日回填</div>
+        <div class="df">今天发布的作品</div>
+      </div>
+      <div class="n">
+        <div class="lb">5 秒完播</div><div class="vl na">次日回填</div>
+        <div class="df">同上</div>
+      </div>
+    </div>
+
+    <h2><i>01</i>为什么现在判不了</h2>
+    <p class="txt">
+      抖音后台对当天发布的作品不计算留存：2 秒跳出、5 秒完播都要等到第二天。
+      这条只有 1 天数据，播放量本身会继续涨，用它下结论等于拿半张表做判断题。
+      另外“整体完播率”后台从来没有开放过，任何软件给出这个数都只能是估算，我们不给。
+    </p>
+
+    <h2><i>02</i>四道闸门，现在能看到哪几道</h2>
+    <div class="gates">
+      <div class="g">
+        <div class="gh"><span class="idx">01</span>曝光 → 点击<span class="val">后台不开放</span></div>
+        <div class="gd">由封面与标题决定。这是“门头转化”，也是这条唯一还能立刻动手的地方。</div>
+        <div class="rule"><i style="width:0%"></i></div>
+      </div>
+      <div class="g">
+        <div class="gh"><span class="idx">02</span>0 → 2 秒留存<span class="val">次日回填</span></div>
+        <div class="gd">首帧有没有给出停留理由。超过 40% 跳出，说明开头就把人推走了。</div>
+        <div class="rule"><i style="width:0%"></i></div>
+      </div>
+      <div class="g">
+        <div class="gh"><span class="idx">03</span>2 → 5 秒留存<span class="val">次日回填</span></div>
+        <div class="gd">钩子的承诺有没有在 5 秒内兑现。这一段掉得最多，通常是“说了要讲但还没讲”。</div>
+        <div class="rule"><i style="width:0%"></i></div>
+      </div>
+      <div class="g">
+        <div class="gh"><span class="idx">04</span>5 秒 → 完播<span class="val">不开放</span></div>
+        <div class="gd">中段信息密度与结尾兑现。平台不提供，软件不估算，只在你手工补采样后展示。</div>
+        <div class="rule"><i style="width:0%"></i></div>
+      </div>
+    </div>
+
+    <h2><i>03</i>今天能做的三件事</h2>
+    <div class="acts">
+      <div class="a">
+        <div class="t">只改入口：封面换成品图，标题先说能替客户做成什么</div>
+        <div class="d">同一支片子，圈外人看标题只知道“3D打印”，不知道“能省一次开模”。改成结果导向，一支片子能多进一个流量池。</div>
+      </div>
+      <div class="a">
+        <div class="t">明天留存回来，先看 2 秒跳出再决定改不改开头</div>
+        <div class="d">超过 40% → 修前 5 秒；正常但播放仍低 → 问题在人群太窄，换选题而不是换开头。这一步顺序反了，会白改两周。</div>
+      </div>
+      <div class="a">
+        <div class="t">把这条和账号里播放最高那条并排放</div>
+        <div class="d">同一选题、不同开头，差在哪儿一眼能看出来。逐条猜的成本远高于并排对照。</div>
+      </div>
+    </div>
+
+    <p class="note">
+      <b>口径</b>　播放按账号自身中位数比较，不与他人绝对值对比；留存取单条作品实测值，
+      未采集时不做推断。后台不开放整体完播率与封面点击率，软件不估算、不补点。
+    </p>
+  </div>
+</body>
+</html>

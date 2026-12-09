@@ -14,5 +14,13 @@ dist-app*
 .recon
 *.har
 
+# 打包探针（win-unpacked 里会被 electron-builder 改写，纯噪音，不该进版本库）
+dist-probe*
+
+# 第三方站点拆解与抓样本文档：含真实出口 IP 与目标站接口清单，只留本机
+docs/zhushoud-work-分析.md
+docs/小程序拆解与融入方案.md
+docs/抓样本操作手册.md
+
 # 安装后的应用副本（NSIS 产物落到项目目录时自动忽略）
 AccountAnalyst/

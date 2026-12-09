@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>A · 编辑台 — shadcn-vue + Tailwind</title>
+<style>
+  :root{
+    --bg:#0c0d0f; --surface:#111316; --line:#20242a; --line-2:#2b3138;
+    --ink-1:#e8eaed; --ink-2:#a8b0ba; --ink-3:#6b7480;
+    --accent:#c8a961; --warn:#b8813a; --bad:#c0503f;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --serif:"Source Han Serif SC","Noto Serif SC",serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink-1);
+    font:14px/1.65 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+
+  /* ── 顶栏：只有一条，不做卡片 ── */
+  .bar{position:sticky;top:0;z-index:5;height:48px;display:flex;align-items:center;
+    gap:20px;padding:0 24px;background:rgba(12,13,15,.86);backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line)}
+  .bar .crumb{font-size:12.5px;color:var(--ink-3)}
+  .bar .crumb b{color:var(--ink-2);font-weight:400}
+  .bar .spacer{flex:1}
+  .btn{height:28px;padding:0 12px;border:1px solid var(--line-2);border-radius:6px;
+    background:transparent;color:var(--ink-2);font-size:12.5px;cursor:pointer}
+  .btn:hover{border-color:var(--ink-3);color:var(--ink-1)}
+  .btn.primary{background:var(--ink-1);color:#0c0d0f;border-color:transparent}
+
+  /* ── 正文：单栏 760，全部左对齐 ── */
+  main{max-width:760px;margin:0 auto;padding:44px 24px 96px}
+
+  .eyebrow{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);
+    font-family:var(--mono)}
+
+  h1{font-family:var(--serif);font-size:25px;line-height:1.4;font-weight:400;
+    margin:14px 0 20px;letter-spacing:.01em}
+
+  /* 一行 meta，不做指标格 */
+  .meta{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--ink-3);
+    padding-bottom:22px;border-bottom:1px solid var(--line)}
+  .meta .v{color:var(--ink-1);font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .meta .sep{color:var(--line-2)}
+
+  /* 结论：整页唯一的大字块 */
+  .verdict{padding:30px 0 26px;border-bottom:1px solid var(--line)}
+  .verdict .tag{display:inline-block;font-size:11.5px;color:var(--warn);
+    border:1px solid rgba(184,129,58,.4);border-radius:4px;padding:1px 7px}
+  .verdict p{font-size:19px;line-height:1.6;margin-top:12px;color:var(--ink-1)}
+  .verdict small{display:block;margin-top:10px;font-size:13px;color:var(--ink-3);line-height:1.8}
+
+  /* 证据：缩进 + 左竖线，不做表格 */
+  section.ev{padding:30px 0 4px}
+  h2{font-size:12.5px;color:var(--ink-3);letter-spacing:.1em;font-family:var(--mono);
+    text-transform:uppercase;margin-bottom:18px}
+
+  .rows{border-left:1px solid var(--line-2);padding-left:18px}
+  .row{display:grid;grid-template-columns:96px 132px 1fr;gap:14px;padding:9px 0;
+    font-size:13.5px;align-items:baseline}
+  .row .k{color:var(--ink-3)}
+  .row .v{font-family:var(--mono);color:var(--ink-1);font-variant-numeric:tabular-nums}
+  .row .d{color:var(--ink-3);font-size:12.5px;line-height:1.6}
+  .row .d[data-bad]{color:var(--bad)}
+  .row .d[data-ok]{color:var(--ink-2)}
+
+  /* 动作：编号清单 */
+  section.act{padding:34px 0 0}
+  ol{list-style:none;counter-reset:s}
+  ol li{counter-increment:s;position:relative;padding:0 0 20px 34px;font-size:14px;
+    line-height:1.8;color:var(--ink-2)}
+  ol li::before{content:counter(s);position:absolute;left:0;top:1px;width:20px;
+    font-family:var(--mono);font-size:11.5px;color:var(--accent);text-align:right}
+  ol li em{display:block;margin-top:5px;font-style:normal;font-size:12.5px;color:var(--ink-3)}
+
+  .foot{margin-top:34px;padding-top:20px;border-top:1px solid var(--line);
+    font-size:12px;color:var(--ink-3);line-height:1.9}
+</style>
+</head>
+<body>
+  <div class="bar">
+    <span class="crumb">作品数据 / <b>曲面屏夹具</b></span>
+    <span class="spacer"></span>
+    <button class="btn">← 上一条</button>
+    <button class="btn">下一条 →</button>
+    <button class="btn primary">同步数据</button>
+  </div>
+
+  <main>
+    <div class="eyebrow">2026-12-07 周一 18:39 · 时长 0:30</div>
+    <h1>曲面显示器装配夹具如何快速改版？3D打印能先上产线试吗？</h1>
+
+    <div class="meta">
+      <span>播放</span><span class="v">126</span><span class="sep">·</span>
+      <span>点赞</span><span class="v">1</span><span class="sep">·</span>
+      <span>互动率</span><span class="v">0.79%</span><span class="sep">·</span>
+      <span>账号中位</span><span class="v">764</span>
+    </div>
+
+    <div class="verdict">
+      <span class="tag">样本不足</span>
+      <p>播放偏低，但留存数据还没回来——现在判不了是“推不出去”还是“点开就走”。</p>
+      <small>这条 126 次播放，同期账号中位数 764，差了 6.1 倍。留存（2 秒跳出、5 秒完播）次日才回填，
+      现在任何结论都只基于一天的数据，所以今天先别动片子。</small>
+    </div>
+
+    <section class="ev">
+      <h2>分发</h2>
+      <div class="rows">
+        <div class="row">
+          <span class="k">曝光→点击</span><span class="v">—</span>
+          <span class="d">封面与标题决定的“门头转化”，后台不开放</span>
+        </div>
+        <div class="row">
+          <span class="k">播放</span><span class="v">126</span>
+          <span class="d" data-bad>低于账号中位 6.1 倍</span>
+        </div>
+        <div class="row">
+          <span class="k">主页访问</span><span class="v">3</span>
+          <span class="d" data-ok>每 42 次播放带来 1 次主页访问</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="ev">
+      <h2>留存</h2>
+      <div class="rows">
+        <div class="row">
+          <span class="k">2 秒跳出</span><span class="v">次日回填</span>
+          <span class="d">今天发的作品，平台次日才计算</span>
+        </div>
+        <div class="row">
+          <span class="k">5 秒完播</span><span class="v">次日回填</span>
+          <span class="d">同上</span>
+        </div>
+        <div class="row">
+          <span class="k">平均播放</span><span class="v">未采集</span>
+          <span class="d">可在「数据源 → 深度采集」里打开作品数据页补齐</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="act">
+      <h2>今天做什么</h2>
+      <ol>
+        <li>今天只放“入口”，别改前 5 秒
+          <em>没有留存数据就动手，等于蒙着眼睛动刀。先把封面和标题往大众点靠，一支片子多进一个流量池。</em></li>
+        <li>明天数据回来，先看 2 秒跳出
+          <em>超过 40% 就说明开头没留住人，去修前 5 秒；正常但播放低，说明人群太窄，该换选题而不是换开头。</em></li>
+        <li>把这条和播放最高那条并排放
+          <em>同一选题、不同开头，差在哪儿一眼能看出来，比逐条猜快。</em></li>
+      </ol>
+    </section>
+
+    <p class="foot">
+      口径：播放取账号中位数比较；留存取单条作品实测，未采集时不做推断。
+      后台不开放整体完播率与封面点击率，软件不估算。
+    </p>
+  </main>
+</body>
+</html>

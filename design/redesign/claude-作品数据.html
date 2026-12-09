@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<title>Claude 风格 · 作品数据</title>
+<style>
+  :root{
+    --paper:#faf9f5;
+    --sidebar:#f0eee6;
+    --card:#ffffff;
+    --card-2:#f7f5f0;
+    --line:#e7e3d8;
+    --line-2:#dcd7c9;
+    --ink:#1f1e1d;
+    --ink-2:#4a4741;
+    --sub:#6f6a60;
+    --muted:#948d81;
+    --clay:#c96442;
+    --clay-soft:#f6ece7;
+    --olive:#5c6b4f;
+    --r-sm:8px; --r:12px; --r-lg:16px;
+    --sans:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    --serif:"Copernicus","Tiempos Text",Georgia,"Songti SC","Noto Serif SC",serif;
+    --num:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--paper);color:var(--ink);overflow:hidden;
+    font:15px/1.7 var(--sans);-webkit-font-smoothing:antialiased}
+
+  .app{display:grid;grid-template-columns:236px 1fr;height:100vh}
+
+  /* 侧栏：暖灰底、无边框、选中项是白卡 */
+  .side{background:var(--sidebar);padding:14px 12px;display:flex;flex-direction:column;gap:2px}
+  .brand{display:flex;align-items:center;gap:9px;padding:6px 10px 18px}
+  .brand .dot{width:22px;height:22px;border-radius:7px;background:var(--clay);
+    display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+  .brand .nm{font-family:var(--serif);font-size:15px;color:var(--ink)}
+  .nav-i{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:var(--r-sm);
+    font-size:13.5px;color:var(--ink-2);cursor:pointer;transition:background .12s}
+  .nav-i:hover{background:rgba(0,0,0,.035)}
+  .nav-i.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(31,30,29,.06)}
+  .nav-i .g{width:17px;height:17px;display:flex;align-items:center;justify-content:center;flex:none}
+  .nav-i svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;
+    stroke-linecap:round;stroke-linejoin:round;opacity:.62}
+  .nav-i.on svg{opacity:.95;stroke:var(--clay)}
+  .side .sp{flex:1}
+  .acct{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:var(--r-sm);
+    font-size:13px;color:var(--ink-2);cursor:pointer}
+  .acct:hover{background:rgba(0,0,0,.035)}
+  .acct .av{width:22px;height:22px;border-radius:50%;background:var(--line-2);
+    display:flex;align-items:center;justify-content:center;font-size:10.5px;color:var(--ink-2)}
+
+  /* 主区 */
+  .main{display:flex;flex-direction:column;overflow:hidden}
+  .top{height:58px;display:flex;align-items:center;gap:12px;padding:0 28px;flex:none}
+  .crumb{font-size:13px;color:var(--muted)}
+  .crumb b{font-weight:500;color:var(--ink-2)}
+  .top .sp{flex:1}
+  .btn{height:33px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--line-2);
+    background:#fff;color:var(--ink-2);font-size:13px;cursor:pointer;font-family:var(--sans)}
+  .btn:hover{background:var(--card-2)}
+  .btn.pri{background:var(--clay);border-color:transparent;color:#fff}
+  .btn.pri:hover{background:#bd5a3a}
+
+  .scroll{flex:1;overflow:auto;padding:0 28px 64px}
+  .wrap{max-width:880px;display:grid;grid-template-columns:1fr 300px;gap:20px;align-items:start}
+
+  /* 作品头 */
+  .head{grid-column:1/-1;padding:6px 0 22px}
+  .head h1{font-family:var(--serif);font-size:24px;line-height:1.45;font-weight:400;color:var(--ink);
+    letter-spacing:.002em;max-width:46ch}
+  .head .meta{display:flex;align-items:center;gap:14px;margin-top:10px;font-size:12.5px;color:var(--muted)}
+  .head .meta .tag{color:var(--sub)}
+
+  /* 卡片 */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px}
+  .card + .card{margin-top:14px}
+  .card .ttl{display:flex;align-items:baseline;gap:10px;margin-bottom:14px}
+  .card .ttl h2{font-family:var(--serif);font-size:16px;font-weight:400;color:var(--ink)}
+  .card .ttl span{font-size:12px;color:var(--muted)}
+
+  /* 结论卡：暖陶土底、无边框 */
+  .verdict{background:var(--clay-soft);border:0;border-radius:var(--r);padding:20px 22px}
+  .verdict .lb{font-size:12px;color:#a8674c;margin-bottom:7px}
+  .verdict .h{font-family:var(--serif);font-size:18px;line-height:1.55;color:#3a2a22}
+  .verdict .s{font-size:13.5px;line-height:1.85;color:#6b5347;margin-top:9px}
+
+  /* 指标：一行六格，只有竖发丝线 */
+  .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:-4px 0}
+  .kpi .c{padding:12px 16px 12px 0}
+  .kpi .c:nth-child(3n){border-right:0;padding-right:0}
+  .kpi .c{border-right:1px solid var(--line)}
+  .kpi .c:nth-child(n+4){border-top:1px solid var(--line)}
+  .kpi .k{font-size:12px;color:var(--muted)}
+  .kpi .v{font-size:21px;color:var(--ink);margin-top:5px;letter-spacing:-.01em;
+    font-variant-numeric:tabular-nums}
+  .kpi .v.na{font-size:13px;color:var(--sub);padding-top:6px}
+  .kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .kpi .d.bad{color:var(--clay)}
+
+  /* 证据 */
+  .ev{display:grid;grid-template-columns:86px 1fr;gap:10px 14px;font-size:13.5px}
+  .ev dt{color:var(--muted)}
+  .ev dd{color:var(--ink-2);line-height:1.65}
+  .ev dd.bad{color:var(--clay)}
+  .ev dd .n{font-variant-numeric:tabular-nums;color:var(--ink)}
+
+  /* 动作 */
+  .acts{display:flex;flex-direction:column}
+  .a{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:13px 0}
+  .a + .a{border-top:1px solid var(--line)}
+  .a .n{font-family:var(--serif);font-size:14px;color:var(--clay);padding-top:1px}
+  .a .t{font-size:14px;color:var(--ink);line-height:1.65}
+  .a .d{font-size:12.5px;color:var(--sub);line-height:1.75;margin-top:4px}
+
+  /* 右栏 */
+  .rail .card + .card{margin-top:12px}
+  .rail h3{font-family:var(--serif);font-size:14px;font-weight:400;color:var(--ink);margin-bottom:8px}
+  .rail p{font-size:12.5px;color:var(--sub);line-height:1.75}
+  .rail .big{font-size:22px;color:var(--ink);margin:2px 0 6px;font-variant-numeric:tabular-nums}
+  .rail .row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+    padding:7px 0;border-top:1px solid var(--line);font-size:12.5px;color:var(--sub)}
+  .rail .row:first-of-type{border-top:0}
+  .rail .row b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+
+  .foot{grid-column:1/-1;margin-top:18px;font-size:12px;color:var(--muted);line-height:1.85}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="dot">3D</span><span class="nm">账号分析工作台</span></div>
+    <div class="nav-i"><span class="g"><svg viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg></span>概览</div>
+    <div class="nav-i on"><span class="g"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h6"/></svg></span>作品</div>
+    <div class="nav-i"><span class="g"><svg viewBox="0 0 16 16"><path d="M2 11l3-4 3 2 3-5 3 3"/></svg></span>曲线</div>
+    <div class="nav-i"><span class="g"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 2"/></svg></span>诊断</div>
+    <div class="nav-i"><span class="g"><svg viewBox="0 0 16 16"><path d="M2 12a6 6 0 0 1 12 0"/><path d="M8 12l3-4"/></svg></span>权重</div>
+    <div class="nav-i"><span class="g"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.6"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2"/></svg></span>定位</div>
+    <div class="nav-i"><span class="g"><svg viewBox="0 0 16 16"><path d="M8 2l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V4l5-2z"/></svg></span>合规</div>
+    <div class="nav-i"><span class="g"><svg viewBox="0 0 16 16"><path d="M3 3h5a3 3 0 0 1 0 6H3zM3 9h6a3 3 0 0 1 0 4H3z"/></svg></span>知识</div>
+    <div class="nav-i"><span class="g"><svg viewBox="0 0 16 16"><ellipse cx="8" cy="4.5" rx="5" ry="2"/><path d="M3 4.5v7c0 1.1 2.2 2 5 2s5-.9 5-2v-7"/></svg></span>数据源</div>
+    <div class="sp"></div>
+    <div class="acct"><span class="av">小</span>3D打印小艺</div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <span class="crumb">作品数据 / <b>曲面屏夹具</b></span>
+      <span class="sp"></span>
+      <button class="btn">曲线分析</button>
+      <button class="btn">查看原作品</button>
+      <button class="btn pri">同步数据</button>
+    </div>
+
+    <div class="scroll">
+      <div class="wrap">
+        <div class="head">
+          <h1>曲面显示器装配夹具如何快速改版？3D打印能先上产线试吗？</h1>
+          <div class="meta">
+            <span>12-07 18:39</span><span>时长 0:30</span>
+            <span class="tag">#3D打印</span><span class="tag">#东莞3D打印</span><span class="tag">#FDM</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="card verdict">
+            <div class="lb">当前判断</div>
+            <div class="h">播放偏低，但留存还没回来——现在分不清是“推不出去”还是“点开就走”。</div>
+            <div class="s">这条 126 次播放，账号中位数 764，差 6.1 倍。留存（2 秒跳出、5 秒完播）次日才回填，今天的任何结论都只基于一天数据，所以先别动片子，只改入口。</div>
+          </div>
+
+          <div class="card">
+            <div class="ttl"><h2>这条数据</h2><span>12-07 18:39 采集</span></div>
+            <div class="kpi">
+              <div class="c"><div class="k">播放</div><div class="v">126</div><div class="d bad">账号中位 764</div></div>
+              <div class="c"><div class="k">点赞</div><div class="v">1</div><div class="d">互动率 0.79%</div></div>
+              <div class="c"><div class="k">主页访问</div><div class="v">3</div><div class="d">每 42 播放 1 次</div></div>
+              <div class="c"><div class="k">2 秒跳出</div><div class="v na">次日回填</div><div class="d">今天发布</div></div>
+              <div class="c"><div class="k">5 秒完播</div><div class="v na">次日回填</div><div class="d">今天发布</div></div>
+              <div class="c"><div class="k">平均播放</div><div class="v na">未采集</div><div class="d">可深度采集</div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="ttl"><h2>判断依据</h2><span>四道闸门</span></div>
+            <dl class="ev">
+              <dt>曝光→点击</dt><dd>后台不开放。由封面与标题决定，也是这条唯一还能立刻动手的地方。</dd>
+              <dt>0→2 秒</dt><dd>次日回填。首帧有没有给出停留理由，低于 40% 跳出算过线。</dd>
+              <dt>2→5 秒</dt><dd>次日回填。钩子的承诺有没有在 5 秒内兑现，这一段最容易掉人。</dd>
+              <dt>5 秒→完播</dt><dd>平台从未提供，软件不估算；需要时用深度采集补采样。</dd>
+              <dt>播放</dt><dd class="bad"><span class="n">126</span>，低于账号中位 6.1 倍</dd>
+            </dl>
+          </div>
+
+          <div class="card">
+            <div class="ttl"><h2>今天做什么</h2><span>3 条</span></div>
+            <div class="acts">
+              <div class="a"><span class="n">1</span><div>
+                <div class="t">只改入口：封面换成品图，标题先说能替客户做成什么</div>
+                <div class="d">没有留存就动开头等于蒙眼动刀。先让圈外人愿意点，这条才有可比样本。</div></div></div>
+              <div class="a"><span class="n">2</span><div>
+                <div class="t">明天数据回来，先看 2 秒跳出再决定改不改开头</div>
+                <div class="d">超 40% → 修前 5 秒；正常但播放仍低 → 人群太窄，换选题而不是换开头。</div></div></div>
+              <div class="a"><span class="n">3</span><div>
+                <div class="t">把这条与账号里播放最高那条并排看</div>
+                <div class="d">同一选题不同开头，差在哪儿一眼可见，比逐条猜快。</div></div></div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="rail">
+          <div class="card">
+            <h3>标题</h3>
+            <div class="big">68 / 100</div>
+            <p>有「方法步骤」和「提问引导」两个钩子，结构完整；缺一个人群词，圈外人不知道这是给自己看的。</p>
+          </div>
+          <div class="card">
+            <h3>流量层级</h3>
+            <div class="big">初始池</div>
+            <p>0.16× 账号中位，还没进二级池。等下一次推流窗口，这段时间改入口最划算。</p>
+          </div>
+          <div class="card">
+            <h3>在账号里的位置</h3>
+            <div class="row"><span>播放</span><b>126</b></div>
+            <div class="row"><span>账号中位</span><b>764</b></div>
+            <div class="row"><span>最近 10 条中</span><b>第 10</b></div>
+            <p style="margin-top:9px">用账号自身中位与波动判断，不拿别人的绝对值硬化。</p>
+          </div>
+        </aside>
+
+        <p class="foot">口径：播放按账号中位数比较；留存取单条作品实测，未采集不做推断。整体完播率与封面点击率后台不开放，软件不估算。</p>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

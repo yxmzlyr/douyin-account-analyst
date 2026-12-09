@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>B · 控制台 — Arco Design Vue</title>
+<style>
+  :root{
+    --bg:#0e1013; --pane:#14171c; --card:#181c22; --card-2:#1d222a;
+    --line:#252b34; --line-2:#323a45;
+    --ink-1:#e9edf2; --ink-2:#a5aebb; --ink-3:#6d7784;
+    --arc-blue:#3c7eff; --arc-gold:#d3a24a; --arc-red:#d0553f; --arc-green:#3fae7a;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink-1);overflow:hidden;
+    font:13.5px/1.6 -apple-system,"Segoe UI","PingFang SC",sans-serif}
+
+  .shell{display:grid;grid-template-columns:272px 1fr;height:100vh}
+
+  /* ── 左：列表（固定宽，行高统一，滚动独立） ── */
+  .side{background:var(--pane);border-right:1px solid var(--line);display:flex;flex-direction:column}
+  .side-top{padding:14px 14px 10px;border-bottom:1px solid var(--line)}
+  .search{height:30px;background:var(--card);border:1px solid var(--line);
+    border-radius:6px;display:flex;align-items:center;gap:7px;padding:0 10px;color:var(--ink-3);font-size:12.5px}
+  .seg{display:flex;gap:2px;margin-top:10px;background:var(--card);padding:2px;border-radius:6px}
+  .seg span{flex:1;text-align:center;font-size:12px;padding:4px 0;border-radius:4px;color:var(--ink-3);cursor:pointer}
+  .seg span.on{background:var(--card-2);color:var(--ink-1);box-shadow:inset 0 0 0 1px var(--line-2)}
+  .list{flex:1;overflow:auto;padding:6px}
+  .item{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:6px;cursor:pointer}
+  .item:hover{background:var(--card)}
+  .item.on{background:var(--card-2);box-shadow:inset 0 0 0 1px var(--line-2)}
+  .item .t{flex:1;font-size:12.5px;line-height:1.55;color:var(--ink-2);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .item.on .t{color:var(--ink-1)}
+  .item .n{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);padding-top:1px}
+  .badge{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:3px;
+    border:1px solid var(--line-2);color:var(--ink-3);line-height:1.5}
+
+  /* ── 右：详情 ── */
+  .main{display:flex;flex-direction:column;overflow:hidden}
+  .top{height:46px;display:flex;align-items:center;gap:10px;padding:0 18px;
+    border-bottom:1px solid var(--line);background:var(--pane)}
+  .top .ttl{font-size:13px;color:var(--ink-2);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .btn{height:26px;padding:0 10px;border:1px solid var(--line-2);border-radius:5px;
+    background:transparent;color:var(--ink-2);font-size:12px;cursor:pointer}
+  .btn.pri{background:var(--arc-blue);border-color:transparent;color:#fff}
+
+  .scroll{flex:1;overflow:auto;padding:16px 18px 40px}
+
+  /* 结论条：一条横幅，不是卡片 */
+  .banner{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:6px;
+    background:linear-gradient(90deg,rgba(211,162,74,.12),transparent 60%);
+    border:1px solid rgba(211,162,74,.28);border-left:3px solid var(--arc-gold);margin-bottom:14px}
+  .banner .k{font-size:12px;color:var(--arc-gold);white-space:nowrap;padding-top:1px}
+  .banner p{font-size:13.5px;line-height:1.7;color:var(--ink-1)}
+
+  /* 指标带：一组卡片，2 组各 3 格 */
+  .band{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:16px}
+  .cell{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 11px}
+  .cell .lb{font-size:11px;color:var(--ink-3);letter-spacing:.02em}
+  .cell .vl{font-family:var(--mono);font-size:17px;color:var(--ink-1);margin-top:4px;
+    font-variant-numeric:tabular-nums}
+  .cell .vl.na{color:var(--ink-3);font-size:13px}
+  .cell .df{font-size:11px;color:var(--ink-3);margin-top:3px}
+  .cell.bad{border-color:rgba(208,85,63,.4)}
+  .cell.bad .df{color:var(--arc-red)}
+
+  /* 折叠块 */
+  details{background:var(--card);border:1px solid var(--line);border-radius:6px;margin-bottom:10px}
+  summary{list-style:none;cursor:pointer;padding:11px 14px;font-size:12.5px;color:var(--ink-2);
+    display:flex;align-items:center;gap:8px}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:"›";color:var(--ink-3);transition:transform .15s;display:inline-block}
+  details[open] summary::before{transform:rotate(90deg)}
+  .body{padding:0 14px 14px}
+
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{text-align:left;font-weight:400;color:var(--ink-3);font-size:11.5px;padding:6px 0;
+    border-bottom:1px solid var(--line)}
+  td{padding:8px 0;border-bottom:1px solid var(--line);color:var(--ink-2);vertical-align:top}
+  td.num{font-family:var(--mono);color:var(--ink-1);width:80px}
+  td.st{width:64px}
+  .tag{font-size:11px;padding:1px 6px;border-radius:3px;border:1px solid var(--line-2);color:var(--ink-3)}
+  .tag.b{border-color:rgba(208,85,63,.45);color:var(--arc-red)}
+  .tag.g{border-color:rgba(63,174,122,.45);color:var(--arc-green)}
+
+  ol{margin-top:4px;padding-left:0;list-style:none;counter-reset:a}
+  ol li{counter-increment:a;position:relative;padding:0 0 12px 26px;font-size:13px;line-height:1.75;color:var(--ink-2)}
+  ol li::before{content:counter(a);position:absolute;left:0;top:0;width:16px;height:16px;
+    border-radius:3px;background:var(--card-2);color:var(--arc-blue);font-size:10.5px;
+    text-align:center;line-height:16px;font-family:var(--mono)}
+
+  .rail{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:4px}
+  .rail .c{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:11px 12px}
+  .rail .c h4{font-size:11.5px;color:var(--ink-3);font-weight:400;margin-bottom:7px}
+  .rail .c p{font-size:12px;color:var(--ink-2);line-height:1.7}
+  .rail .c .big{font-family:var(--mono);font-size:15px;color:var(--ink-1)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="side-top">
+      <div class="search">搜索标题或话题</div>
+      <div class="seg"><span class="on">全部 51</span><span>需关注 23</span><span>被限 0</span></div>
+    </div>
+    <div class="list">
+      <div class="item on"><span class="n">126</span><span class="t">曲面显示器装配夹具如何快速改版？3D打印能先上产线试吗？</span></div>
+      <div class="item"><span class="n">81</span><span class="t">一个人想做产品，为什么现在能做了 #3D打印 #东莞3D打印</span></div>
+      <div class="item"><span class="n">92</span><span class="t">做产品想做镂空的，不用拆件模具 #3D打印 #东莞3D打印</span></div>
+      <div class="item"><span class="n">3,485</span><span class="t">这个尼龙件，外面实心里面居然是空的 #3D打印</span></div>
+      <div class="item"><span class="n">1,159</span><span class="t">外壳表面为什么要再镀一层膜？#3D打印 #深圳3D打印</span></div>
+      <div class="item"><span class="n">1,991</span><span class="t">这个打印件，表面是磨砂的却不是喷砂的 #3D打印</span></div>
+      <div class="item"><span class="n">9,313</span><span class="t">金属 3D 打印件打完，为什么要拿小钢珠喷一遍</span></div>
+      <div class="item"><span class="n">1,510</span><span class="t">手机件为什么不能直接当量产件用？#3D打印</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="top">
+      <span class="badge">样本不足</span>
+      <span class="ttl">曲面显示器装配夹具如何快速改版？3D打印能先上产线试吗？</span>
+      <button class="btn">曲线分析</button>
+      <button class="btn">查看原作品</button>
+      <button class="btn pri">同步数据</button>
+    </div>
+
+    <div class="scroll">
+      <div class="banner">
+        <span class="k">结论</span>
+        <p>播放偏低，但留存还没回来——现在判不了是“推不出去”还是“点开就走”。今天先别动片子，只改入口。</p>
+      </div>
+
+      <div class="band">
+        <div class="cell"><div class="lb">播放</div><div class="vl">126</div><div class="df bad">低于中位 6.1×</div></div>
+        <div class="cell"><div class="lb">点赞</div><div class="vl">1</div><div class="df">互动率 0.79%</div></div>
+        <div class="cell"><div class="lb">主页访问</div><div class="vl">3</div><div class="df">每 42 播放 1 次</div></div>
+        <div class="cell"><div class="lb">2 秒跳出</div><div class="vl na">次日回填</div><div class="df">今天发布</div></div>
+        <div class="cell"><div class="lb">5 秒完播</div><div class="vl na">次日回填</div><div class="df">今天发布</div></div>
+        <div class="cell"><div class="lb">平均播放</div><div class="vl na">未采集</div><div class="df">可深度采集</div></div>
+      </div>
+
+      <details open>
+        <summary>判断依据 · 四道闸门</summary>
+        <div class="body">
+          <table>
+            <tr><th>闸门</th><th>留存</th><th>差距</th><th>说明</th></tr>
+            <tr><td>曝光 → 点击</td><td class="num">—</td><td class="st"><span class="tag">未知</span></td><td>封面与标题决定，后台不开放</td></tr>
+            <tr><td>0 → 2 秒</td><td class="num">—</td><td class="st"><span class="tag">次日</span></td><td>首帧有没有给出停留理由</td></tr>
+            <tr><td>2 → 5 秒</td><td class="num">—</td><td class="st"><span class="tag">次日</span></td><td>钩子的承诺有没有在 5 秒内兑现</td></tr>
+            <tr><td>5 秒 → 完播</td><td class="num">—</td><td class="st"><span class="tag b">不开放</span></td><td>整体完播率后台从未提供</td></tr>
+          </table>
+        </div>
+      </details>
+
+      <details>
+        <summary>修改建议 · 3 条</summary>
+        <div class="body">
+          <ol>
+            <li>今天只放「入口」：封面换成品图，标题先说能替客户做成什么</li>
+            <li>明天留存回来先看 2 秒跳出：超 40% 改开头，正常则问题在人群太窄</li>
+            <li>把这条与播放最高那条并排，同一选题不同开头，差在哪一眼可见</li>
+          </ol>
+        </div>
+      </details>
+
+      <div class="rail">
+        <div class="c"><h4>标题拆解</h4><div class="big">68 / 100</div><p>有「方法步骤、提问引导」两个钩子，结构完整。</p></div>
+        <div class="c"><h4>流量层级</h4><div class="big">初始池</div><p>0.16× 中位。还没进二级池，等下一次推流窗口。</p></div>
+        <div class="c"><h4>在账号里的位置</h4><div class="big">超过 24%</div><p>用账号自身中位与波动判断，不拿别人的绝对值硬化。</p></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

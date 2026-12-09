@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>账号分析工作台 · 四套新方向</title>
+<style>
+/* =========================================================================
+   四个方向不是四层皮，而是四种「这软件到底像什么」的答案：
+   01 工坊排产单  02 监测数据台  03 色块操作海报  04 表格工作纸
+   共同点：真实密度、真实术语、真实数字；没有一张统一的圆角卡片。
+   ========================================================================= */
+:root{
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --mono:"Cascadia Mono","IBM Plex Mono",Consolas,monospace;
+  --sans:"Microsoft YaHei UI","PingFang SC","Noto Sans SC","Source Han Sans SC",sans-serif;
+  --song:"Noto Serif SC","Source Han Serif SC","Songti SC",SimSun,serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:#1b1b1a;color:#e8e6df;font-family:var(--sans);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid #ff6a3d;outline-offset:2px}
+.switcher{position:sticky;top:0;z-index:99;display:flex;align-items:center;gap:4px;padding:7px 14px;background:#141413;border-bottom:1px solid #35352f}
+.switcher .lead{margin-right:10px;color:#7c7c74;font:10px var(--mono);letter-spacing:.12em;white-space:nowrap}
+.switcher button{height:30px;padding:0 11px;border:1px solid #3e3e38;background:none;color:#a5a49b;font-size:12px;white-space:nowrap;transition:.16s var(--ease)}
+.switcher button:hover{color:#fff;border-color:#6d6d63}
+.switcher button[aria-selected="true"]{background:#e9e6dc;border-color:#e9e6dc;color:#151513}
+.switcher .hint{margin-left:auto;color:#6f6f67;font-size:10px;white-space:nowrap}
+.switcher kbd{border:1px solid #43433c;padding:1px 4px;font:10px var(--mono)}
+/* 只隐藏未选中的，不覆盖各方向自己的 display（grid / flex） */
+.frame:not(.on){display:none}
+
+/* ---------- 01 工坊排产单 ----------------------------------------------
+   隐喻：3D 打印不是「内容账号」，是「接单—打样—交付」的活。
+   界面像一张钉在车间墙上的排产单：牛皮纸、红章、编号、手写批注位。
+   记忆点：右上角那枚歪着的红章。 */
+.sheet-a{--kraft:#d3c7ae;--paper:#efe8d7;--ink:#241f18;--sub:#6d6555;--rule:#b9ac90;--stamp:#a82f1b;--ok:#4a6b46;background:var(--kraft);color:var(--ink);min-height:calc(100vh - 44px);display:grid;grid-template-columns:172px minmax(0,1fr)}
+.a-rail{background:#c3b699;border-right:1px solid #a8997a;padding:20px 0 14px;display:flex;flex-direction:column}
+.a-shop{padding:0 18px 18px;border-bottom:1px solid #a8997a}
+.a-shop b{display:block;font-size:13px;line-height:1.4;letter-spacing:.06em}
+.a-shop span{display:block;margin-top:3px;color:#5f5747;font:9px var(--mono);letter-spacing:.1em}
+.a-nav{display:flex;flex-direction:column;padding:10px 0}
+.a-nav a{display:grid;grid-template-columns:22px 1fr;gap:6px;align-items:center;height:33px;padding:0 18px;color:#4d4638;font-size:12px;text-decoration:none;border-left:2px solid transparent}
+.a-nav a i{color:#8a7c60;font:9px var(--mono);font-style:normal}
+.a-nav a:hover{background:#cfc2a5}
+.a-nav a.on{background:var(--paper);border-left-color:var(--stamp);color:var(--ink);font-weight:600}
+.a-foot{margin-top:auto;padding:14px 18px 0;border-top:1px solid #a8997a;color:#5f5747;font:9px/1.7 var(--mono)}
+.a-main{padding:0 0 40px;min-width:0}
+.a-top{display:flex;align-items:center;gap:14px;height:42px;padding:0 26px;background:#241f18;color:#d9d0bb;font:10px var(--mono);letter-spacing:.08em}
+.a-top .sep{color:#5c5344}
+.a-top .st{margin-left:auto;display:flex;align-items:center;gap:6px;color:#e8b04a}
+.a-top .st::before{content:"";width:5px;height:5px;background:#e8b04a}
+.a-sheet{position:relative;margin:18px 22px 0;background:var(--paper);border:1px solid #c4b696;box-shadow:0 1px 0 #b7a887,0 14px 30px -24px rgba(40,32,18,.7);padding:22px 26px 26px}
+.a-sheet::before{content:"";position:absolute;inset:5px;border:1px solid #ded3ba;pointer-events:none}
+.a-head{position:relative;display:flex;justify-content:space-between;align-items:center;gap:24px;padding-bottom:14px;border-bottom:2px solid var(--ink)}
+.a-head h1{margin:0;font-size:25px;line-height:1.15;letter-spacing:-.02em;font-weight:700}
+.a-head .no{margin-top:6px;color:var(--sub);font:10px var(--mono);letter-spacing:.06em}
+.a-seal{flex:none;width:92px;height:92px;border:3px double var(--stamp);color:var(--stamp);display:grid;place-content:center;text-align:center;transform:rotate(-7deg);opacity:.9}
+.a-seal b{display:block;font:700 34px/.9 var(--mono);letter-spacing:-.06em}
+.a-seal span{display:block;margin-top:4px;font-size:10px;letter-spacing:.22em}
+.a-meta{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--rule)}
+.a-meta div{padding:9px 12px 9px 0;border-right:1px solid var(--rule)}
+.a-meta div:last-child{border-right:0}
+.a-meta dt{color:var(--sub);font:9px var(--mono);letter-spacing:.1em}
+.a-meta dd{margin:3px 0 0;font-size:12.5px}
+.a-sec{margin-top:20px;display:flex;align-items:center;gap:10px}
+.a-sec h2{margin:0;font-size:13px;letter-spacing:.04em}
+.a-sec span{color:var(--sub);font:9px var(--mono)}
+.a-sec::after{content:"";flex:1;height:1px;background:var(--rule)}
+.a-jobs{border-top:1px solid var(--ink)}
+.a-job{display:grid;grid-template-columns:34px minmax(0,1.6fr) minmax(0,1.2fr) 96px 74px;border-bottom:1px solid var(--rule)}
+.a-job>div{padding:11px 12px 11px 0;border-right:1px solid #dccfb4;min-width:0}
+.a-job>div:last-child{border-right:0;text-align:right;padding-right:0}
+.a-job .idx{color:var(--stamp);font:10px var(--mono)}
+.a-job h3{margin:0;font-size:13.5px;line-height:1.45;font-weight:600}
+.a-job p{margin:3px 0 0;color:var(--sub);font-size:11px;line-height:1.6}
+.a-job .ev{color:var(--sub);font-size:11px;line-height:1.65}
+.a-job .ev b{display:block;color:var(--ink);font:11px var(--mono)}
+.a-job .act{font-size:11.5px;line-height:1.6}
+.a-job .act em{display:inline-block;margin-top:5px;padding:1px 5px;border:1px solid var(--stamp);color:var(--stamp);font:9px var(--mono);font-style:normal}
+.a-job .act em.ok{border-color:var(--ok);color:var(--ok)}
+.a-tbl{margin-top:20px;width:100%;border-collapse:collapse;font-size:11.5px;table-layout:fixed}
+.a-tbl th{text-align:left;padding:6px 8px 6px 0;border-bottom:1px solid var(--ink);color:var(--sub);font:9px var(--mono);letter-spacing:.08em;font-weight:400}
+.a-tbl td{padding:7px 8px 7px 0;border-bottom:1px dotted #cdbf9f}
+.a-tbl td.n{text-align:right;font-family:var(--mono);font-size:11px}
+.a-tbl tr.bad td.n{color:var(--stamp)}
+.a-tbl .ttl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.a-tbl td:not(.ttl):not(.n){color:#4d4638}
+.a-note{margin-top:16px;display:flex;gap:10px;padding:9px 11px;background:#e6dcc4;border-left:3px solid var(--stamp);font-size:11px;line-height:1.7;color:#4a4234}
+.a-note b{flex:none;color:var(--stamp);font:9px var(--mono);letter-spacing:.1em;padding-top:3px}
+.a-sign{display:flex;gap:34px;margin-top:20px;padding-top:11px;border-top:1px solid var(--rule);color:var(--sub);font:10px var(--mono);letter-spacing:.06em}
+.a-sign span:last-child{margin-left:auto}
+
+/* ---------- 02 监测数据台 ----------------------------------------------
+   隐喻：不是「看板」，是值班台。数字密、时间戳真、事件按发生顺序往下滚。
+   记忆点：酸黄绿只给「正在变化」的那一个数，其余全部退成灰。 */
+.console-b{--bg:#15130f;--panel:#1d1a15;--line:#332e26;--ink:#e6e0d2;--dim:#8d8578;--hot:#ff5c17;--lime:#c8d94a;--ok:#7fae74;min-height:calc(100vh - 44px);background:var(--bg);color:var(--ink);display:grid;grid-template-columns:196px minmax(0,1fr)}
+.b-rail{border-right:1px solid var(--line);padding:16px 0;display:flex;flex-direction:column;background:#12100d}
+.b-id{padding:0 16px 16px;border-bottom:1px solid var(--line)}
+.b-id b{display:flex;align-items:center;gap:7px;font-size:12px;letter-spacing:.04em;font-weight:600}
+.b-id b i{width:6px;height:6px;background:var(--lime);border-radius:50%;display:block}
+.b-id span{display:block;margin-top:5px;color:var(--dim);font:9.5px var(--mono)}
+.b-tabs{display:flex;flex-direction:column;padding:8px 0}
+.b-tabs a{display:flex;align-items:center;gap:8px;height:30px;padding:0 16px;color:#9a9285;font-size:12px;text-decoration:none;border-left:2px solid transparent}
+.b-tabs a:hover{color:var(--ink);background:#1a1713}
+.b-tabs a.on{color:var(--ink);background:#1e1a15;border-left-color:var(--hot)}
+.b-tabs a span{margin-left:auto;color:#6b6459;font:9px var(--mono)}
+.b-body{padding:0 0 34px;min-width:0}
+.b-strip{display:flex;align-items:center;gap:12px;height:36px;padding:0 20px;border-bottom:1px solid var(--line);color:var(--dim);font:9.5px var(--mono);letter-spacing:.05em}
+.b-strip .live{color:var(--lime)}
+.b-strip .r{margin-left:auto;display:flex;gap:14px}
+.b-kpi{display:grid;grid-template-columns:repeat(6,1fr);border-bottom:1px solid var(--line)}
+.b-kpi div{padding:13px 14px 12px;border-right:1px solid var(--line)}
+.b-kpi div:last-child{border-right:0}
+.b-kpi dt{color:var(--dim);font-size:9.5px;letter-spacing:.06em}
+.b-kpi dd{margin:5px 0 0;font:300 25px/1 var(--mono);letter-spacing:-.05em}
+.b-kpi dd small{font-size:14px;color:var(--dim);margin-left:1px;letter-spacing:0;vertical-align:baseline}
+.b-kpi .bad dd{color:var(--hot)}
+.b-kpi .chg dd{color:var(--lime)}
+.b-kpi .d{margin-top:4px;color:#6d6559;font:9px var(--mono)}
+.b-grid{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:0}
+.b-chart{padding:16px 18px 8px;border-right:1px solid var(--line);min-width:0}
+.b-chart-h{display:flex;align-items:baseline;gap:10px}
+.b-chart-h h2{margin:0;font-size:12px;letter-spacing:.05em}
+.b-chart-h span{color:var(--dim);font:9px var(--mono)}
+.b-chart-h .lg{margin-left:auto;display:flex;gap:11px;color:var(--dim);font:9px var(--mono)}
+.b-chart-h .lg i{display:inline-block;width:12px;height:2px;margin-right:4px;vertical-align:middle}
+.b-chart svg{display:block;width:100%;height:216px;margin-top:8px}
+.b-chart .ax{stroke:#2d2820;stroke-width:1}
+.b-chart .gd{stroke:#262119;stroke-width:1}
+.b-chart .curve{fill:none;stroke:var(--hot);stroke-width:1.8}
+.b-chart .area{fill:rgba(255,92,23,.09)}
+.b-chart text{fill:#6d6559;font:8.5px var(--mono)}
+.b-chart text.hi{fill:var(--hot)}
+.b-subtbl{margin:4px 18px 0;border-top:1px solid var(--line)}
+.b-subtbl .r{display:grid;grid-template-columns:1fr 62px 62px 62px 58px;gap:8px;align-items:center;height:30px;border-bottom:1px solid #241f19;font:10.5px var(--mono)}
+.b-subtbl .r.h{color:#6d6559;font-size:9px;letter-spacing:.06em;border-bottom-color:var(--line)}
+.b-subtbl .r span:not(:first-child){text-align:right}
+.b-subtbl .r span:first-child{color:var(--dim);font-family:var(--sans);font-size:11px}
+.b-subtbl .r .w{color:var(--hot)}
+.b-log{border-left:1px solid var(--line);background:#131110;display:flex;flex-direction:column}
+.b-foot{margin-top:auto;padding:10px 14px;border-top:1px solid var(--line);color:#5f584d;font:9px/1.8 var(--mono)}
+.b-log-h{padding:12px 14px 9px;border-bottom:1px solid var(--line);color:var(--dim);font:9px var(--mono);letter-spacing:.1em}
+.b-ev{display:grid;grid-template-columns:44px 1fr;gap:8px;padding:8px 14px;border-bottom:1px solid #221e18;font-size:11px;line-height:1.55;color:#a89f90}
+.b-ev time{color:#5f584d;font:9px var(--mono);padding-top:1px}
+.b-ev b{color:var(--ink);font-weight:500}
+.b-ev.hot b{color:var(--hot)}
+.b-ev.ok b{color:var(--ok)}
+.b-todo{margin:14px 18px 0;border-top:1px solid var(--line)}
+.b-todo .t{display:grid;grid-template-columns:16px 1fr auto;gap:9px;align-items:start;padding:10px 0;border-bottom:1px solid #241f19;font-size:11.5px;line-height:1.6}
+.b-todo .t i{width:9px;height:9px;border:1px solid var(--hot);margin-top:4px}
+.b-todo .t.done i{background:var(--ok);border-color:var(--ok)}
+.b-todo .t em{color:var(--dim);font:9px var(--mono);font-style:normal;white-space:nowrap;padding-top:2px}
+.b-todo .t.done span{color:var(--dim);text-decoration:line-through}
+.b-works{margin:14px 18px 0;border-top:1px solid var(--line)}
+.b-works .wh{display:flex;align-items:baseline;gap:8px;padding:9px 0 6px;color:var(--dim);font:9px var(--mono);letter-spacing:.1em}
+.b-works .wh b{color:var(--ink);font-family:var(--sans);font-size:11px;font-weight:600;letter-spacing:0}
+.b-works .wr{display:grid;grid-template-columns:minmax(0,1fr) 58px 54px 46px;gap:9px;align-items:center;height:29px;border-top:1px solid #241f19;font-size:11px}
+.b-works .wr span:first-child{color:#b3aa9b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-works .wr span:not(:first-child){text-align:right;font:10px var(--mono);color:var(--dim)}
+.b-works .wr .p{color:var(--ink)}
+.b-works .wr .x{color:var(--hot)}
+.b-works .wr .bar{height:3px;background:#2a251d;position:relative}
+.b-works .wr .bar i{position:absolute;inset:0 auto 0 0;background:var(--hot);opacity:.75}
+
+.c-curve{flex:1;min-height:130px;margin:22px 0 0;position:relative}
+.c-curve svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.c-curve .cl{position:absolute;font:9.5px var(--mono);letter-spacing:.08em;color:#a9b8ad}
+.c-curve .cl.hot{color:#ff6f52;font-weight:600}
+
+/* ---------- 03 色块操作海报 --------------------------------------------
+   隐喻：每天只宣布一件事。没有边框、没有阴影，靠三块平涂色块切版面。
+   记忆点：深绿上那行巨大的宋体判断句，红下划线只划一个词。 */
+.poster-c{--cream:#f1e9d6;--forest:#133a2e;--coral:#e4503a;--sand:#cfa96f;--ink:#16150f;min-height:calc(100vh - 44px);background:var(--cream);color:var(--ink);display:flex;flex-direction:column}
+.c-bar{display:flex;align-items:center;gap:14px;height:44px;padding:0 26px;border-bottom:2px solid var(--ink);font:10px var(--mono);letter-spacing:.1em}
+.c-bar .nav{margin-left:auto;display:flex;gap:16px;color:#4b473c}
+.c-bar .nav a{color:inherit;text-decoration:none;font-family:var(--sans);font-size:11px;letter-spacing:.02em}
+.c-bar .nav a.on{color:var(--ink);border-bottom:2px solid var(--coral);padding-bottom:1px}
+.c-stage{display:grid;grid-template-columns:1.42fr 1fr;flex:1;min-height:0}
+.c-left{background:var(--forest);color:var(--cream);padding:52px 44px 34px;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.c-left::after{content:"19";position:absolute;right:-26px;bottom:-56px;font:700 240px/1 var(--mono);letter-spacing:-.08em;color:rgba(241,233,214,.055);pointer-events:none}
+.c-eyebrow{font:10px var(--mono);letter-spacing:.2em;color:var(--sand)}
+.c-left h1{margin:20px 0 0;font:700 clamp(38px,4.6vw,66px)/1.06 var(--song);letter-spacing:-.05em}
+.c-left h1 u{text-decoration:none;color:var(--coral);border-bottom:5px solid var(--coral);padding-bottom:2px}
+.c-left .dek{margin:22px 0 0;max-width:29em;color:#c6cbbd;font-size:13px;line-height:1.95}
+.c-left .foot{margin-top:auto;padding-top:30px;display:flex;gap:30px;border-top:1px solid rgba(241,233,214,.22);position:relative;z-index:1}
+.c-left .foot b{display:block;font:300 30px/1 var(--mono);letter-spacing:-.05em;color:var(--cream)}
+.c-left .foot span{display:block;margin-top:6px;color:#98a297;font-size:10px}
+.c-right{padding:44px 40px 30px;display:flex;flex-direction:column;background:var(--cream)}
+.c-block{padding:18px 0;border-top:1px solid #cdc2a9}
+.c-block:first-child{border-top:0;padding-top:0}
+.c-block .k{display:flex;align-items:baseline;gap:8px;color:#7a7362;font:9px var(--mono);letter-spacing:.1em}
+.c-block .k b{color:var(--coral);font-size:9px}
+.c-block h2{margin:9px 0 0;font:700 21px/1.35 var(--song);letter-spacing:-.02em}
+.c-block p{margin:8px 0 0;color:#5b564a;font-size:12px;line-height:1.85}
+.c-block p em{font-style:normal;background:linear-gradient(transparent 62%,rgba(228,80,58,.3) 62%)}
+.c-cta{margin-top:auto;background:var(--coral);color:#fff7ee;padding:18px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.c-cta p{margin:0;font:700 15px/1.45 var(--song);letter-spacing:-.01em}
+.c-cta span{font:22px var(--mono);flex:none}
+.c-bottom{display:grid;grid-template-columns:repeat(4,1fr);border-top:2px solid var(--ink)}
+.c-bottom div{padding:13px 26px 15px;border-right:1px solid #cdc2a9}
+.c-bottom div:last-child{border-right:0}
+.c-bottom dt{color:#7a7362;font:9px var(--mono);letter-spacing:.1em}
+.c-bottom dd{margin:4px 0 0;font-size:11.5px;line-height:1.6;color:#3b382f}
+
+/* ---------- 04 表格工作纸 ----------------------------------------------
+   隐喻：真正分析数据的人，最后还是回到一张表。界面就是这张表：冻结列、
+   条件着色、一条规则栏。不假装自己比 Excel 更聪明。
+   记忆点：整屏唯一色块是失败单元格的淡红底，其余靠列宽和对齐说话。 */
+.grid-d{--bg:#fbfbfa;--head:#eef0f2;--line:#d7dbdf;--line2:#e8ebee;--ink:#1e2328;--dim:#6d757d;--blue:#1f5fa8;--red:#b8342b;--redbg:#fbeceb;--green:#3f7a5c;min-height:calc(100vh - 44px);background:var(--bg);color:var(--ink);display:flex;flex-direction:column;font-size:12px}
+.d-menu{display:flex;gap:2px;padding:3px 10px;border-bottom:1px solid var(--line);background:#f6f7f8;font-size:11.5px}
+.d-menu span{padding:4px 9px;color:#4b535a;cursor:default}
+.d-menu span:hover{background:#e7eaed}
+.d-menu span.on{background:#dfe4e9;color:#1e2328}
+.d-formula{display:flex;align-items:stretch;height:30px;border-bottom:1px solid var(--line);background:#fff}
+.d-formula .name{width:118px;flex:none;display:flex;align-items:center;padding:0 8px;border-right:1px solid var(--line);color:var(--dim);font:11px var(--mono)}
+.d-formula .fx{width:34px;flex:none;display:grid;place-items:center;border-right:1px solid var(--line);color:var(--dim);font:italic 11px var(--song)}
+.d-formula .val{padding:0 10px;display:flex;align-items:center;color:#2b3137;font:11px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-sheet{display:grid;grid-template-columns:minmax(0,1fr) 322px;flex:1;min-height:0}
+.d-tablewrap{overflow:auto;border-right:1px solid var(--line)}
+.d-table{border-collapse:separate;border-spacing:0;width:100%;font-size:11.5px}
+.d-table th,.d-table td{border-right:1px solid var(--line2);border-bottom:1px solid var(--line2);padding:0;height:29px;overflow:hidden}
+.d-table thead th{position:sticky;top:0;z-index:3;background:var(--head);color:#4e575e;font-weight:400;font-size:10.5px;text-align:left;padding:0 8px;border-bottom:1px solid #c6ccd2;white-space:nowrap}
+.d-table thead th b{display:block;color:#9aa3aa;font:8.5px var(--mono);letter-spacing:.06em}
+.d-table .rn{position:sticky;left:0;z-index:2;width:34px;background:var(--head);color:#9aa3aa;text-align:center;font:10px var(--mono);border-right:1px solid #c6ccd2;padding:0}
+.d-table thead .rn{z-index:4}
+.d-table td{padding:0 8px;white-space:nowrap}
+.d-table td.n{text-align:right;font-family:var(--mono);font-size:11px;font-variant-numeric:tabular-nums}
+.d-table td.title{max-width:300px;overflow:hidden;text-overflow:ellipsis;color:#232a30}
+.d-table tr:hover td{background:#f4f7fa}
+.d-table td.bad{background:var(--redbg);color:var(--red);font-weight:600}
+.d-table td.warn{background:#fdf6e6;color:#8a6318}
+.d-table td.good{color:var(--green)}
+.d-table td.sel{outline:2px solid var(--blue);outline-offset:-2px;background:#eaf2fb}
+.d-table tr.sum td{background:#f1f4f7;font-weight:600;border-top:1px solid #c6ccd2}
+.d-rule{display:flex;align-items:center;gap:12px;height:26px;padding:0 10px;border-top:1px solid var(--line);background:#f6f7f8;color:var(--dim);font:10px var(--mono)}
+.d-rule .chip{background:#e5e9ed;color:#3d454c;padding:1px 6px}
+.d-panel{background:#fff;display:flex;flex-direction:column;min-width:0}
+.d-panel h2{margin:0;padding:11px 14px 9px;border-bottom:1px solid var(--line);font:600 12px var(--sans);letter-spacing:.03em;display:flex;align-items:center;justify-content:space-between}
+.d-panel h2 small{color:var(--dim);font:9px var(--mono);font-weight:400}
+.d-panel .sec{padding:12px 14px;border-bottom:1px solid var(--line2)}
+.d-panel .sec .lbl{color:var(--dim);font:9px var(--mono);letter-spacing:.1em}
+.d-panel .sec .big{margin-top:4px;font:300 30px/1 var(--mono);letter-spacing:-.06em}
+.d-panel .sec .big small{font-size:11px;color:var(--dim);letter-spacing:0;margin-left:4px}
+.d-panel .sec p{margin:7px 0 0;color:#5c646b;font-size:11px;line-height:1.75}
+.d-panel .kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dotted #e3e7ea;font-size:11px}
+.d-panel .kv:last-child{border-bottom:0}
+.d-panel .kv b{font-family:var(--mono);font-weight:500}
+.d-panel .kv b.bad{color:var(--red)}
+.d-panel .hist{display:flex;align-items:flex-end;gap:7px;margin-top:9px}
+.d-panel .hist .col{flex:1;display:flex;flex-direction:column;gap:4px}
+.d-panel .hist .bar{height:52px;display:flex;align-items:flex-end;background:#f3f6f8}
+.d-panel .hist .bar i{width:100%;background:#c3d0dc}
+.d-panel .hist .col.f .bar i{background:#e3a79e}
+.d-panel .hist .col span{color:#9aa3aa;font:8.5px var(--mono);text-align:center}
+.d-panel .act{margin-top:auto;padding:12px 14px;border-top:1px solid var(--line);background:#fbfbfc}
+.d-panel .act p{margin:0;color:var(--dim);font-size:10px}
+.d-panel .act strong{display:block;margin-top:4px;font-size:12.5px;line-height:1.6}
+
+/* ---------- 响应式 ---------------------------------------------------- */
+@media (max-width:1100px){
+  .b-kpi{grid-template-columns:repeat(3,1fr)}
+  .b-kpi div:nth-child(3){border-right:0}
+  .b-grid{grid-template-columns:1fr}
+  .b-chart{border-right:0;border-bottom:1px solid var(--line)}
+  .b-log{border-left:0}
+  .d-sheet{grid-template-columns:1fr}
+  .d-panel{border-top:1px solid var(--line)}
+  .c-stage{grid-template-columns:1fr}
+}
+@media (max-width:820px){
+  .sheet-a{grid-template-columns:1fr}
+  .a-rail{flex-direction:row;overflow:auto;padding:0;border-right:0;border-bottom:1px solid #a8997a}
+  .a-shop,.a-foot{display:none}
+  .a-nav{flex-direction:row;padding:0}
+  .a-nav a{height:40px;border-left:0;border-bottom:2px solid transparent;white-space:nowrap;padding:0 12px}
+  .a-nav a.on{border-left:0;border-bottom-color:var(--stamp)}
+  .a-head{align-items:flex-start}
+  .a-head>div:first-child{padding-right:88px}
+  .a-job{display:flex;flex-wrap:wrap;gap:5px 12px;padding:11px 0}
+  .a-job>div{padding:0;border-right:0;min-width:0}
+  .a-job .idx{flex:0 0 20px}
+  .a-job>div:nth-child(2){flex:1 1 calc(100% - 32px)}
+  .a-job .ev{flex:1 1 100%}
+  .a-job .act{flex:0 0 auto}
+  .a-job>div:last-child{margin-left:auto}
+  .a-meta{grid-template-columns:1fr 1fr}
+  .a-head{flex-direction:column}
+  .a-seal{position:absolute;right:0;top:0;width:78px;height:78px}
+  .a-seal b{font-size:29px}
+  .a-sheet{margin:14px 12px 0;padding:16px 16px 20px}
+  .console-b{grid-template-columns:1fr}
+  .b-rail{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid var(--line);padding:0}
+  .b-id{display:none}
+  .b-tabs{flex-direction:row;padding:0}
+  .b-tabs a{height:40px;border-left:0;border-bottom:2px solid transparent;white-space:nowrap}
+  .b-tabs a.on{border-left:0;border-bottom-color:var(--hot)}
+  .b-tabs a span{display:none}
+  .c-bar .nav{display:none}
+  .c-left,.c-right{padding:34px 22px}
+  .c-bottom{grid-template-columns:1fr 1fr}
+  .c-bottom div{border-bottom:1px solid #cdc2a9}
+  .d-formula .name{display:none}
+  .d-table td.title{max-width:170px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<nav class="switcher" role="tablist" aria-label="四套视觉方向">
+  <span class="lead">四套 / 都做成真实软件</span>
+  <button role="tab" data-tab="a" aria-selected="true">01 工坊排产单</button>
+  <button role="tab" data-tab="b" aria-selected="false">02 监测数据台</button>
+  <button role="tab" data-tab="c" aria-selected="false">03 色块海报</button>
+  <button role="tab" data-tab="d" aria-selected="false">04 表格工作纸</button>
+  <span class="hint">按 <kbd>1</kbd>–<kbd>4</kbd> 切换</span>
+</nav>
+<!-- ===================== 01 工坊排产单 ===================== -->
+<section class="frame on sheet-a" id="tab-a" role="tabpanel" aria-label="工坊排产单">
+  <aside class="a-rail">
+    <div class="a-shop"><b>工坊排产</b><span>DOUYIN / 3D PRINT</span></div>
+    <nav class="a-nav" aria-label="主导航">
+      <a class="on" href="#"><i>01</i>今日工单</a>
+      <a href="#"><i>02</i>作品档案</a>
+      <a href="#"><i>03</i>账号诊断</a>
+      <a href="#"><i>04</i>权重评级</a>
+      <a href="#"><i>05</i>定位核查</a>
+      <a href="#"><i>06</i>发布合规</a>
+      <a href="#"><i>07</i>知识库</a>
+      <a href="#"><i>08</i>设置</a>
+    </nav>
+    <div class="a-foot">上工 09:12<br>同步 15:20<br>批次 046</div>
+  </aside>
+
+  <div class="a-main">
+    <div class="a-top">
+      <span>排产单</span><span class="sep">/</span><span>3D打印小艺</span><span class="sep">/</span>
+      <span>2026-12-03 周四</span><span class="sep">/</span><span>第 046 批</span>
+      <span class="st">数据已同步 · 15:20</span>
+    </div>
+
+    <div class="a-sheet">
+      <header class="a-head">
+        <div>
+          <h1>今日排产：先修开头五秒</h1>
+          <p class="no">NO. 20261203-046 &nbsp;·&nbsp; 数据 46 条 &nbsp;·&nbsp; 中位播放 901 &nbsp;·&nbsp; 留存已回填</p>
+        </div>
+        <div class="a-seal" aria-label="十九条待改"><b>19</b><span>条待改</span></div>
+      </header>
+
+      <dl class="a-meta">
+        <div><dt>5 秒完播</dt><dd>31%　<span style="color:#a82f1b">低于 45%</span></dd></div>
+        <div><dt>2 秒跳出</dt><dd>47%　<span style="color:#a82f1b">高于 40%</span></dd></div>
+        <div><dt>合规健康分</dt><dd>68 / 100</dd></div>
+        <div><dt>权重评级</dt><dd>C　六维最短：完播</dd></div>
+      </dl>
+
+      <div class="a-sec"><h2>今日工项</h2><span>按影响面排序，逐条签收</span></div>
+      <div class="a-jobs">
+        <article class="a-job">
+          <div class="idx">01</div>
+          <div><h3>第一句直接说结果</h3><p>现在前三秒在交代背景：材料、设备、为什么做这个件。观众还不知道要看什么。</p></div>
+          <div class="ev"><b>5 秒完播 31%</b>健康线 45%，19 条在此区间</div>
+          <div class="act">第一帧给结论<br><em>优先</em></div>
+          <div class="act" style="text-align:right">19 条</div>
+        </article>
+        <article class="a-job">
+          <div class="idx">02</div>
+          <div><h3>标题补一次真实测试</h3><p>“3D打印能不能比较不同结构强度”太宽。改成“同一结构，三种填充，我拉了三次”。</p></div>
+          <div class="ev"><b>8 条疑问式泛指</b>圈外人不知道会得到什么</div>
+          <div class="act">标题重写<br><em class="ok">随后</em></div>
+          <div class="act" style="text-align:right">8 条</div>
+        </article>
+        <article class="a-job">
+          <div class="idx">03</div>
+          <div><h3>删掉「完全不用加支撑」</h3><p>工艺结论加了绝对断言。不是词表命中，是语义层的绝对化承诺。</p></div>
+          <div class="ev"><b>语义 · 绝对断言</b>命中 1 处，位于第 2 句</div>
+          <div class="act">发布前必改<br><em>必须改</em></div>
+          <div class="act" style="text-align:right">1 条</div>
+        </article>
+      </div>
+
+      <div class="a-sec"><h2>批次明细</h2><span>按播放升序，前 5 条</span></div>
+      <table class="a-tbl">
+        <colgroup><col style="width:33%"><col style="width:11%"><col style="width:13%"><col style="width:11%"><col style="width:14%"><col style="width:18%"></colgroup>
+        <thead><tr><th>作品</th><th>播放</th><th>中位比</th><th>5 秒</th><th>池级</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr class="bad"><td class="ttl">无人机起落缓冲脚垫怎么定制？</td><td class="n">123</td><td class="n">0.14×</td><td class="n">—</td><td>初始池</td><td>留存未回填</td></tr>
+          <tr class="bad"><td class="ttl">工业相机标准夹具框架如何适配多规格？</td><td class="n">486</td><td class="n">0.54×</td><td class="n">28%</td><td>常态池</td><td>开头劝退</td></tr>
+          <tr><td class="ttl">透明观察窗零件的内部结构怎么验证？</td><td class="n">902</td><td class="n">1.00×</td><td class="n">34%</td><td>常态池</td><td>可对照</td></tr>
+          <tr><td class="ttl">小批量打样怎么把公差控在 0.1 以内？</td><td class="n">1,240</td><td class="n">1.38×</td><td class="n">29%</td><td>常态池</td><td>开头劝退</td></tr>
+          <tr><td class="ttl">入耳式耳机壳体如何适配不同耳型？</td><td class="n">12,040</td><td class="n">13.4×</td><td class="n">51%</td><td>破圈池</td><td>可抄开头</td></tr>
+
+        </tbody>
+      </table>
+
+      <p class="a-note"><b>车间备注</b>推流没断，选题也没跑偏——十二条里八条播放落在 600–1100，分布很齐。真正塌的是留存曲线：多数作品第 2 秒掉一半人。改结尾没用，先改开头。</p>
+      <div class="a-sign"><span>排产：本机自动生成</span><span>核对 ______</span><span>完成 ______</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 02 监测数据台 ===================== -->
+<section class="frame console-b" id="tab-b" role="tabpanel" aria-label="监测数据台">
+  <aside class="b-rail">
+    <div class="b-id"><b><i></i>监测中</b><span>3D打印小艺 · 46 条</span><span>最后同步 15:20:11</span></div>
+    <nav class="b-tabs" aria-label="主导航">
+      <a class="on" href="#">值班台<span>LIVE</span></a>
+      <a href="#">作品流<span>46</span></a>
+      <a href="#">留存分解<span>19</span></a>
+      <a href="#">权重六维<span>C</span></a>
+      <a href="#">定位漂移<span>3</span></a>
+      <a href="#">合规闸门<span>1</span></a>
+      <a href="#">知识条目<span>12</span></a>
+    </nav>
+    <div class="a-foot" style="border-color:#332e26;color:#6b6459">采集通道：本机<br>时区：GMT+8<br>版本 0.7.2</div>
+  </aside>
+
+  <div class="b-body">
+    <div class="b-strip">
+      <span class="live">● LIVE</span><span>今日 15:20 快照</span><span>中位数基线 901</span>
+      <div class="r"><span>留存延迟 1 天</span><span>样本 46 / 有效 41</span></div>
+    </div>
+
+    <dl class="b-kpi">
+      <div><dt>账号中位播放</dt><dd>901</dd><dd class="d">近 30 天 · 未被爆款拉偏</dd></div>
+      <div class="bad"><dt>5 秒完播</dt><dd>31<small>%</small></dd><dd class="d">健康线 45% · 差 14 点</dd></div>
+      <div class="bad"><dt>2 秒跳出</dt><dd>47<small>%</small></dd><dd class="d">红线 40% · 超 7 点</dd></div>
+      <div><dt>完播率</dt><dd>4.8<small>%</small></dd><dd class="d">健康线 6%</dd></div>
+      <div><dt>合规健康分</dt><dd>68</dd><dd class="d">1 处必须改</dd></div>
+      <div class="chg"><dt>待处理作品</dt><dd>19</dd><dd class="d">较昨日 +3</dd></div>
+    </dl>
+
+    <div class="b-grid">
+      <div class="b-chart">
+        <div class="b-chart-h">
+          <h2>留存曲线</h2><span>按 1000 次曝光折算 · 41 条有留存</span>
+          <div class="lg"><span><i style="background:#ff5c17"></i>实际</span><span><i style="background:#6d6559"></i>健康线 45%</span></div>
+        </div>
+        <svg viewBox="0 0 640 216" preserveAspectRatio="none" role="img" aria-label="留存曲线：第 5 秒剩 31%，健康线 45%">
+          <line class="gd" x1="44" y1="16" x2="620" y2="16"/>
+          <line class="gd" x1="44" y1="58" x2="620" y2="58"/>
+          <line class="gd" x1="44" y1="100" x2="620" y2="100"/>
+          <line class="gd" x1="44" y1="142" x2="620" y2="142"/>
+          <line class="ax" x1="44" y1="186" x2="620" y2="186"/>
+          <line class="ax" x1="44" y1="16" x2="44" y2="186"/>
+          <path class="area" d="M44 26 L90 72 L120 100 L150 116 L190 132 L250 146 L320 154 L400 160 L500 165 L620 168 L620 186 L44 186 Z"/>
+          <line x1="44" y1="118" x2="620" y2="118" stroke="#6d6559" stroke-width="1" stroke-dasharray="5 5"/>
+          <polyline class="curve" points="44,26 90,72 120,100 150,116 190,132 250,146 320,154 400,160 500,165 620,168"/>
+          <circle cx="150" cy="116" r="3.5" fill="#ff5c17"/>
+          <line x1="150" y1="116" x2="150" y2="186" stroke="#ff5c17" stroke-width="1" stroke-dasharray="2 3"/>
+          <text x="36" y="19" text-anchor="end">100</text>
+          <text x="36" y="121" text-anchor="end">45</text>
+          <text x="36" y="189" text-anchor="end">0</text>
+          <text class="axl" x="44" y="204">0s</text>
+          <text class="axl" x="150" y="204" text-anchor="middle">5s</text>
+          <text class="axl" x="320" y="204" text-anchor="middle">10s</text>
+          <text class="axl" x="460" y="204" text-anchor="middle">15s</text>
+          <text class="axl" x="620" y="204" text-anchor="end">20s</text>
+          <text class="hi" x="158" y="112">5s · 31%</text>
+          <text x="470" y="112">健康线 45%</text>
+          <text x="616" y="136" text-anchor="end" style="fill:#5f584d">比基线低 14 点 · 41 条均值</text>
+        </svg>
+        <div class="b-subtbl">
+          <div class="r h"><span>时长区间</span><span>条数</span><span>5 秒</span><span>2 秒</span><span>判断</span></div>
+          <div class="r"><span>12–20 秒</span><span>4</span><span>41%</span><span>39%</span><span>正常</span></div>
+          <div class="r"><span>21–35 秒</span><span>21</span><span class="w">33%</span><span>45%</span><span class="w">偏低</span></div>
+          <div class="r"><span>36–60 秒</span><span>11</span><span class="w">24%</span><span>52%</span><span class="w">严重</span></div>
+          <div class="r"><span>60 秒以上</span><span>5</span><span class="w">19%</span><span>58%</span><span class="w">严重</span></div>
+        </div>
+        <div class="b-works">
+          <div class="wh"><b>最低 6 条</b><span>按播放升序 · 点开看单条</span></div>
+          <div class="wr"><span>无人机起落缓冲脚垫怎么定制？</span><span class="p">123</span><span class="x">—</span><span>初始</span></div>
+          <div class="wr"><span>工业相机标准夹具框架如何适配多规格？</span><span class="p">486</span><span class="x">28%</span><span>常态</span></div>
+          <div class="wr"><span>透明观察窗零件的内部结构怎么验证？</span><span class="p">902</span><span class="x">34%</span><span>常态</span></div>
+          <div class="wr"><span>透明件怎么抛光才不发白？</span><span class="p">1,110</span><span class="x">33%</span><span>常态</span></div>
+          <div class="wr"><span>小批量打样怎么把公差控在 0.1 以内？</span><span class="p">1,240</span><span class="x">29%</span><span>常态</span></div>
+          <div class="wr"><span>同结构三种填充，强度差多少？</span><span class="p">1,680</span><span class="x">38%</span><span>常态</span></div>
+          <div class="wr"><span>桌面夹具怎么做到不刮伤工件？</span><span class="p">2,310</span><span class="p">46%</span><span>放大</span></div>
+          <div class="wr"><span>打印件装配公差该留多少？</span><span class="p">3,020</span><span class="p">44%</span><span>放大</span></div>
+          <div class="wr"><span>支撑拆完留痕怎么处理？</span><span class="p">4,860</span><span class="p">48%</span><span>放大</span></div>
+        </div>
+
+      </div>
+
+      <div class="b-log">
+        <div class="b-log-h">事件流 / 本次计算</div>
+        <div class="b-ev"><time>15:20:04</time><span>同步完成，写入 <b>46</b> 条作品</span></div>
+        <div class="b-ev"><time>15:20:05</time><span>排除 5 条播放不足 100 的弱样本</span></div>
+        <div class="b-ev"><time>15:20:05</time><span>中位播放 = <b>901</b>，MAD = 612</span></div>
+        <div class="b-ev hot"><time>15:20:06</time><span>检出 <b>19</b> 条第 5 秒低于 45%</span></div>
+        <div class="b-ev hot"><time>15:20:06</time><span>其中 <b>11</b> 条同时 2 秒跳出超 40%</span></div>
+        <div class="b-ev"><time>15:20:07</time><span>语义层扫描 46 条文案，命中 <b>1</b> 处</span></div>
+        <div class="b-ev ok"><time>15:20:07</time><span>词表层无命中，无违禁词</span></div>
+        <div class="b-ev"><time>15:20:08</time><span>权重六维重算，最短项：完播 <b>9/20</b></span></div>
+        <div class="b-ev ok"><time>15:20:11</time><span>报告生成完成</span></div>
+
+        <div class="b-todo">
+          <div class="t done"><i></i><span>等留存数据回填（次日 10:00）</span><em>已完成</em></div>
+          <div class="t"><i></i><span>重做 19 条开头，第一帧先给结论</span><em>今日</em></div>
+          <div class="t"><i></i><span>改掉「完全不用加支撑」再发布</span><em>发布前</em></div>
+        </div>
+        <div class="b-foot">口径：中位数判定，不被单条爆款拉偏<br>留存次日 10:00 回填，缺失显示为 —</div>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- ===================== 03 色块操作海报 ===================== -->
+<section class="frame poster-c" id="tab-c" role="tabpanel" aria-label="色块海报">
+  <div class="c-bar">
+    <span>账号分析 / 3D打印小艺</span>
+    <div class="nav"><a class="on" href="#">今日</a><a href="#">作品</a><a href="#">诊断</a><a href="#">权重</a><a href="#">合规</a></div>
+  </div>
+
+  <div class="c-stage">
+    <div class="c-left">
+      <p class="c-eyebrow">今天的唯一一件事 &nbsp;·&nbsp; CASE 046 &nbsp;·&nbsp; 2026.12.03</p>
+      <h1>十九支片子，<br><u>卡在第五秒</u>。</h1>
+      <p class="dek">二十一支需要看一眼的作品里，十九条在第 5 秒跌破 45% 的健康线。推流没断，观众是进来以后走的——所以今天不改选题，只改入口。</p>
+      <div class="c-curve" aria-hidden="true">
+        <svg viewBox="0 0 600 200" preserveAspectRatio="none">
+          <line x1="0" y1="199" x2="600" y2="199" stroke="rgba(241,233,214,.16)" vector-effect="non-scaling-stroke"/>
+          <line x1="0" y1="96" x2="600" y2="96" stroke="rgba(241,233,214,.28)" stroke-dasharray="5 6" vector-effect="non-scaling-stroke"/>
+          <path d="M0 12 C90 62 128 94 200 117 S320 151 420 163 S540 173 600 177" fill="none" stroke="rgba(241,233,214,.40)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+          <circle cx="200" cy="117" r="4" fill="#e4503a"/>
+          <line x1="200" y1="117" x2="200" y2="199" stroke="rgba(228,80,58,.55)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <span class="cl" style="left:0;top:41%">健康线 45%</span>
+        <span class="cl" style="right:0;bottom:0">20 秒</span>
+      </div>
+
+      <div class="foot">
+        <div><b>901</b><span>账号中位播放</span></div>
+        <div><b>31%</b><span>五秒完播</span></div>
+        <div><b>68</b><span>合规健康分</span></div>
+        <div><b>1</b><span>处必须改</span></div>
+      </div>
+    </div>
+
+    <div class="c-right">
+      <div class="c-block">
+        <div class="k"><b>01</b>为什么不是选题</div>
+        <h2>播放分布很齐，说明推流没断。</h2>
+        <p>近三十天十二条选题里，八条落在 600–1100 之间。<em>这不是被限流的样子，是内容进了池子但没人留下。</em></p>
+      </div>
+      <div class="c-block">
+        <div class="k"><b>02</b>先改什么</div>
+        <h2>第一帧直接给结果。</h2>
+        <p>现在前三秒在交代材料、设备、为什么做这个件。改成“这个件为什么翘边”，再回放过程。同样的选题，开头修好，播放能多活一倍。</p>
+      </div>
+      <div class="c-block">
+        <div class="k"><b>03</b>别动什么</div>
+        <h2>内容本身不用改。</h2>
+        <p>留存没过线是入口问题，不是片子问题。今天只重写开头，不要重拍。</p>
+      </div>
+      <div class="c-block">
+        <div class="k"><b>04</b>判断范围</div>
+        <h2>只信这一条作品的留存。</h2>
+        <p>用被点名那条自己的数据，不拿账号平均替代。数据没回填的，只讲能确定的那一半。</p>
+      </div>
+      <div class="c-cta"><p>今天只做一件事：重写这 19 条的开头。</p><span>→</span></div>
+    </div>
+  </div>
+
+  <dl class="c-bottom">
+    <div><dt>批次</dt><dd>046 · 46 条作品<br>留存已回填 41 条</dd></div>
+    <div><dt>中位比</dt><dd>最低 0.14×（123 播放）<br>最高 13.4×（12,040）</dd></div>
+    <div><dt>池级</dt><dd>初始 6 · 常态 28<br>放大 7 · 破圈 5</dd></div>
+    <div><dt>数据口径</dt><dd>中位数判定，不被爆款拉偏<br>留存用点名作品自身</dd></div>
+  </dl>
+</section>
+
+<!-- ===================== 04 表格工作纸 ===================== -->
+<section class="frame grid-d" id="tab-d" role="tabpanel" aria-label="表格工作纸">
+  <div class="d-menu"><span>文件</span><span>编辑</span><span>视图</span><span>插入</span><span>格式</span><span class="on">数据</span><span>分析</span><span>帮助</span></div>
+  <div class="d-formula">
+    <div class="name">E7</div><div class="fx">fx</div>
+    <div class="val">=IF(E7&lt;0.45, "未达标 · 开头劝退", "达标")　　// 阈值来自 45% 健康线，常量写死在规则表</div>
+  </div>
+
+  <div class="d-sheet">
+    <div class="d-tablewrap">
+      <table class="d-table">
+        <thead>
+          <tr>
+            <th class="rn"></th>
+            <th style="width:302px"><b>B</b>作品</th>
+            <th style="width:74px"><b>C</b>播放</th>
+            <th style="width:78px"><b>D</b>中位比</th>
+            <th style="width:72px"><b>E</b>5 秒</th>
+            <th style="width:72px"><b>F</b>2 秒</th>
+            <th style="width:78px"><b>G</b>池级</th>
+            <th style="width:132px"><b>H</b>判断</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td class="rn">2</td><td class="title">无人机起落缓冲脚垫怎么定制？</td><td class="n">123</td><td class="n">0.14×</td><td class="n warn">—</td><td class="n warn">—</td><td>初始池</td><td>留存未回填</td></tr>
+          <tr><td class="rn">3</td><td class="title">工业相机标准夹具框架如何适配多规格？</td><td class="n">486</td><td class="n">0.54×</td><td class="n bad">28%</td><td class="n">43%</td><td>常态池</td><td>开头劝退</td></tr>
+          <tr><td class="rn">4</td><td class="title">小批量打样怎么把公差控在 0.1 以内？</td><td class="n">1,240</td><td class="n">1.38×</td><td class="n bad">29%</td><td class="n">46%</td><td>常态池</td><td>开头劝退</td></tr>
+          <tr><td class="rn">5</td><td class="title">透明观察窗零件的内部结构怎么验证？</td><td class="n">902</td><td class="n">1.00×</td><td class="n bad">34%</td><td class="n">41%</td><td>常态池</td><td>开头劝退</td></tr>
+          <tr><td class="rn">6</td><td class="title">同结构三种填充，强度差多少？</td><td class="n">1,680</td><td class="n">1.86×</td><td class="n bad">38%</td><td class="n">44%</td><td>常态池</td><td>接近合格</td></tr>
+          <tr><td class="rn">7</td><td class="title" style="background:#eaf2fb">入耳式耳机壳体如何适配不同耳型？</td><td class="n" style="background:#eaf2fb">12,040</td><td class="n" style="background:#eaf2fb">13.4×</td><td class="n sel">51%</td><td class="n" style="background:#eaf2fb">33%</td><td style="background:#eaf2fb">破圈池</td><td style="background:#eaf2fb">可抄开头</td></tr>
+          <tr><td class="rn">8</td><td class="title">桌面夹具怎么做到不刮伤工件？</td><td class="n">2,310</td><td class="n">2.56×</td><td class="n">46%</td><td class="n">36%</td><td>放大池</td><td class="good">达标</td></tr>
+          <tr><td class="rn">9</td><td class="title">打印件装配公差该留多少？</td><td class="n">3,020</td><td class="n">3.35×</td><td class="n">44%</td><td class="n">35%</td><td>放大池</td><td class="good">达标</td></tr>
+          <tr><td class="rn">10</td><td class="title">透明件怎么抛光才不发白？</td><td class="n">1,110</td><td class="n">1.23×</td><td class="n bad">33%</td><td class="n">45%</td><td>常态池</td><td>开头劝退</td></tr>
+          <tr class="sum"><td class="rn">11</td><td>合计 / 均值（41 条有效样本）</td><td class="n">901</td><td class="n">1.00×</td><td class="n">31%</td><td class="n">47%</td><td>—</td><td>19 条未达标</td></tr><tr><td class="rn">12</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">13</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">14</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">15</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">16</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">17</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">18</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">19</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">20</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">21</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">22</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">23</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">24</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">25</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">26</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td class="rn">27</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+
+        </tbody>
+      </table>
+    </div>
+
+    <aside class="d-panel">
+      <h2>汇总<small>选中 E7</small></h2>
+      <div class="sec">
+        <div class="lbl">单元格 E7 · 5 秒完播</div>
+        <div class="big">51<small>%</small></div>
+        <p>高于 45% 健康线 6 点。这条是破圈样本，可以拿来对照开头结构，但不要照抄内容。</p>
+      </div>
+      <div class="sec">
+        <div class="lbl">列统计 · E 列（5 秒完播）</div>
+        <div class="kv"><span>均值</span><b class="bad">31%</b></div>
+        <div class="kv"><span>中位数</span><b class="bad">32%</b></div>
+        <div class="kv"><span>达标条数</span><b>3 / 41</b></div>
+        <div class="kv"><span>最短区间</span><b>60 秒以上 · 19%</b></div>
+      </div>
+      <div class="sec">
+        <div class="lbl">为什么用中位数</div>
+        <p>有一条 12,040 播放的破圈样本，均值会被它拉高 2.3 倍。用中位数比较，才看得出“平时大概多少”。</p>
+      </div>
+      <div class="sec">
+        <div class="lbl">E 列分布 · 5 秒完播</div>
+        <div class="hist">
+          <div class="col f"><div class="bar"><i style="height:85%"></i></div><span>&lt;25</span></div>
+          <div class="col f"><div class="bar"><i style="height:100%"></i></div><span>25–30</span></div>
+          <div class="col f"><div class="bar"><i style="height:70%"></i></div><span>30–35</span></div>
+          <div class="col"><div class="bar"><i style="height:46%"></i></div><span>35–45</span></div>
+          <div class="col"><div class="bar"><i style="height:23%"></i></div><span>≥45</span></div>
+        </div>
+        <p>41 条里只有 3 条过线。分布集中在 25–35 这一档，说明不是个别失手，是开头写法的共同问题。</p>
+      </div>
+      <div class="act">
+        <p>下一步（H 列筛选“开头劝退”）</p>
+        <strong>19 条：第一帧改成结论，删掉开场白，第 4–5 秒给一句反常识判断。</strong>
+      </div>
+    </aside>
+  </div>
+
+  <div class="d-rule">
+    <span class="chip">条件格式</span><span>E 列 &lt; 45% → 淡红底</span><span class="chip">样本</span><span>41 / 46 条有留存</span><span class="chip">基线</span><span>中位播放 901</span><span style="margin-left:auto">只读视图 · 由本机采集生成</span>
+  </div>
+</section>
+<script>
+(function () {
+  var tabs = [].slice.call(document.querySelectorAll('.switcher button'));
+  var frames = [].slice.call(document.querySelectorAll('.frame'));
+  function show(key) {
+    frames.forEach(function (f) { f.classList.toggle('on', f.id === 'tab-' + key); });
+    tabs.forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.tab === key)); });
+    history.replaceState(null, '', '#' + key);
+  }
+  tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.dataset.tab); }); });
+  document.addEventListener('keydown', function (e) {
+    var map = { 1: 'a', 2: 'b', 3: 'c', 4: 'd' };
+    if (map[e.key]) show(map[e.key]);
+  });
+  var h = location.hash.slice(1);
+  if (['a', 'b', 'c', 'd'].indexOf(h) >= 0) show(h);
+})();
+</script>
+</body>
+</html>

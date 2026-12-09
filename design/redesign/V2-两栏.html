@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<title>V2 · 两栏：右栏并进正文</title>
+<style>
+  :root{
+    --bg:#17181a; --surface:#1e1f22; --surface-2:#232529; --surface-3:#2a2c30;
+    --ink:#ebe8e1; --ink-2:#c6c3bb; --sub:#a5a29a; --muted:#8f8e87;
+    --line:#2e3135; --line-strong:#3d4146;
+    --accent:#c9a96c; --accent-ink:#1b1a17; --accent-soft:rgba(201,169,108,.14);
+    --signal:#cf8f78; --good:#8fac93; --bad:#cf8a76;
+    --r4:4px; --r6:6px; --r8:8px;
+    --g1:4px; --g2:8px; --g3:12px; --g4:16px; --g5:24px;
+    --num:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink);overflow:hidden;
+    font:13px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+
+  .app{display:grid;grid-template-columns:56px 288px 1fr;height:100vh}
+
+  .nav{border-right:1px solid var(--line);padding:var(--g3) 0;display:flex;flex-direction:column;align-items:center;gap:2px}
+  .nav .i{width:44px;padding:7px 0;text-align:center;border-radius:var(--r6);color:var(--muted);font-size:11px}
+  .nav .i.on{background:var(--surface-2);color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}
+
+  .list{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column}
+  .lt{padding:var(--g3);border-bottom:1px solid var(--line)}
+  .field{height:28px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r6);
+    display:flex;align-items:center;padding:0 var(--g3);color:var(--muted);font-size:12px}
+  .tabs{display:flex;gap:var(--g4);margin-top:var(--g3);font-size:11.5px;color:var(--muted)}
+  .tabs i{font-style:normal;cursor:pointer}
+  .tabs i.on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--accent);padding-bottom:4px}
+  .rows{flex:1;overflow:auto;padding:2px}
+  .row{padding:8px var(--g3);border-radius:var(--r6);cursor:pointer;display:flex;gap:var(--g2)}
+  .row:hover{background:var(--surface-2)}
+  .row.on{background:var(--surface-3)}
+  .row .p{width:42px;flex:none;text-align:right;font-family:var(--num);font-size:11px;color:var(--sub);padding-top:1px}
+  .row .t{font-size:12.5px;line-height:1.55;color:var(--sub);
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .row.on .t{color:var(--ink)}
+
+  .main{overflow:auto;background:var(--bg)}
+  .wrap{max-width:720px;padding:var(--g5) var(--g5) 64px}
+
+  .top{height:40px;display:flex;align-items:center;gap:var(--g2);padding:0 var(--g4);
+    border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:3}
+  .top .who{font-size:11.5px;color:var(--muted)}
+  .top .sp{flex:1}
+  .b{height:25px;padding:0 var(--g3);border:1px solid var(--line-strong);border-radius:var(--r6);
+    background:transparent;color:var(--ink-2);font-size:11.5px;cursor:pointer}
+  .b.pri{background:var(--accent);border-color:transparent;color:var(--accent-ink)}
+
+  h1{font-size:14.5px;line-height:1.7;font-weight:400;color:var(--ink)}
+  .sub{font-size:11.5px;color:var(--muted);margin:var(--g2) 0 var(--g4)}
+
+  /* 数字：横向四个大数，其余压成一行小字 */
+  .nums{display:flex;align-items:flex-end;gap:var(--g5);padding:var(--g3) 0;
+    border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .nums .n{display:flex;flex-direction:column;gap:2px}
+  .nums .k{font-size:11px;color:var(--muted)}
+  .nums .v{font-family:var(--num);font-size:22px;line-height:1.1;color:var(--ink);letter-spacing:-.03em}
+  .nums .v.na{font-family:inherit;font-size:12.5px;color:var(--sub)}
+  .nums .d{font-size:11px;color:var(--muted)}
+  .nums .d.bad{color:var(--bad)}
+  .rest{font-size:11.5px;color:var(--muted);margin-top:var(--g2);line-height:1.9}
+
+  .verdict{display:flex;gap:var(--g3);margin:var(--g5) 0;padding:var(--g3) 0 var(--g3) var(--g3);
+    border-left:3px solid var(--signal)}
+  .verdict .h{font-size:13.5px;line-height:1.7;color:var(--ink)}
+  .verdict .s{font-size:12px;line-height:1.8;color:var(--sub);margin-top:var(--g1)}
+
+  h2{font-size:11px;font-weight:400;color:var(--muted);letter-spacing:.08em;margin:var(--g5) 0 var(--g2)}
+  .gates{border-top:1px solid var(--line)}
+  .g{display:grid;grid-template-columns:76px 84px 1fr;gap:var(--g2) var(--g3);
+    padding:9px 0;border-bottom:1px solid var(--line);font-size:12.5px;align-items:baseline}
+  .g .k{color:var(--ink-2)}
+  .g .v{font-family:var(--num);color:var(--ink)}
+  .g .v.na{font-family:inherit;color:var(--sub);font-size:12px}
+  .g .d{color:var(--sub);font-size:12px;line-height:1.6}
+  .g .d.bad{color:var(--bad)}
+
+  .acts{margin-top:var(--g2)}
+  .a{display:grid;grid-template-columns:18px 1fr;gap:var(--g2);padding:10px 0;border-bottom:1px solid var(--line)}
+  .a .n{font-family:var(--num);font-size:11px;color:var(--accent)}
+  .a .tt{font-size:12.5px;color:var(--ink);line-height:1.7}
+  .a .dd{font-size:11.5px;color:var(--sub);line-height:1.75;margin-top:3px}
+
+  /* 右栏内容降级成末尾三条小注 */
+  .notes{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--g4);margin-top:var(--g5);
+    padding-top:var(--g4);border-top:1px solid var(--line)}
+  .notes div{font-size:11.5px;color:var(--muted);line-height:1.8}
+  .notes b{display:block;font-weight:400;color:var(--ink-2);margin-bottom:2px;font-size:11.5px}
+  .notes .big{font-family:var(--num);color:var(--ink);font-size:13px}
+
+  .foot{margin-top:var(--g5);font-size:11px;color:var(--muted);line-height:1.9}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="nav">
+    <div class="i">概览</div><div class="i on">作品</div><div class="i">曲线</div>
+    <div class="i">诊断</div><div class="i">权重</div><div class="i">定位</div>
+    <div class="i">合规</div><div class="i">知识</div><div class="i">数据</div>
+  </nav>
+
+  <aside class="list">
+    <div class="lt">
+      <div class="field">搜索标题或话题</div>
+      <div class="tabs"><i class="on">全部 51</i><i>需关注 23</i><i>被限 0</i></div>
+    </div>
+    <div class="rows">
+      <div class="row on"><span class="p">126</span><span class="t">曲面显示器装配夹具如何快速改版？3D打印能先上产线试吗？</span></div>
+      <div class="row"><span class="p">81</span><span class="t">一个人想做产品，为什么现在能做了 #3D打印</span></div>
+      <div class="row"><span class="p">92</span><span class="t">做产品想做镂空的，不用拆件模具 #3D打印</span></div>
+      <div class="row"><span class="p">3,485</span><span class="t">这个尼龙件，外面实心里面居然是空的</span></div>
+      <div class="row"><span class="p">1,159</span><span class="t">外壳表面为什么要再镀一层膜？</span></div>
+      <div class="row"><span class="p">1,991</span><span class="t">这个打印件，表面是磨砂的却不是喷砂的</span></div>
+      <div class="row"><span class="p">9,313</span><span class="t">金属 3D 打印件打完，为什么要拿小钢珠喷一遍</span></div>
+      <div class="row"><span class="p">1,510</span><span class="t">手机件为什么不能直接当量产件用？</span></div>
+      <div class="row"><span class="p">5,247</span><span class="t">手板件为什么不能直接当量产件用？</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <span class="who">12-07 18:39 · 0:30</span>
+      <span class="sp"></span>
+      <button class="b">曲线分析</button><button class="b">原作品</button><button class="b pri">同步数据</button>
+    </div>
+
+    <div class="wrap">
+      <h1>曲面显示器装配夹具如何快速改版？3D打印能先上产线试吗？</h1>
+      <div class="sub">#3D打印 #东莞3D打印 #FDM #显示器装配夹具 #工装夹具</div>
+
+      <div class="nums">
+        <div class="n"><span class="k">播放</span><span class="v">126</span><span class="d bad">中位 764</span></div>
+        <div class="n"><span class="k">点赞</span><span class="v">1</span><span class="d">互动 0.79%</span></div>
+        <div class="n"><span class="k">主页访问</span><span class="v">3</span><span class="d">42 播放 / 次</span></div>
+        <div class="n"><span class="k">2 秒跳出</span><span class="v na">次日回填</span><span class="d">今天发布</span></div>
+      </div>
+      <div class="rest">5 秒完播 次日回填　·　平均播放 未采集（可深度采集）　·　整体完播率 后台不开放</div>
+
+      <div class="verdict">
+        <div>
+          <div class="h">播放偏低，但留存还没回来——现在判不了是“推不出去”还是“点开就走”。</div>
+          <div class="s">126 次播放 vs 账号中位 764，差 6.1 倍。留存次日回填，今天先别动片子，只改入口。</div>
+        </div>
+      </div>
+
+      <h2>四道闸门</h2>
+      <div class="gates">
+        <div class="g"><span class="k">曝光→点击</span><span class="v na">—</span><span class="d">封面与标题决定，后台不开放</span></div>
+        <div class="g"><span class="k">0→2 秒</span><span class="v na">次日回填</span><span class="d">首帧有没有给出停留理由</span></div>
+        <div class="g"><span class="k">2→5 秒</span><span class="v na">次日回填</span><span class="d">钩子的承诺有没有在 5 秒内兑现</span></div>
+        <div class="g"><span class="k">5 秒→完播</span><span class="v na">不开放</span><span class="d">平台从未提供，软件不估算</span></div>
+      </div>
+
+      <h2>今天做什么</h2>
+      <div class="acts">
+        <div class="a"><span class="n">1</span><div><div class="tt">只改入口：封面换成品图，标题先说能替客户做成什么</div>
+          <div class="dd">没有留存就动开头等于蒙眼动刀；先让圈外人愿意点，这条才有可比样本。</div></div></div>
+        <div class="a"><span class="n">2</span><div><div class="tt">明天先看 2 秒跳出，再决定改不改开头</div>
+          <div class="dd">超 40% 修前 5 秒；正常但播放低 → 人群太窄，换选题。</div></div></div>
+        <div class="a"><span class="n">3</span><div><div class="tt">与账号里播放最高那条并排看</div>
+          <div class="dd">同一选题不同开头，差在哪儿一眼可见。</div></div></div>
+      </div>
+
+      <div class="notes">
+        <div><b>标题拆解</b><span class="big">68 / 100</span><br />方法步骤 + 提问引导两个钩子，结构完整。</div>
+        <div><b>流量层级</b><span class="big">初始池</span><br />0.16× 中位，还没进二级池，等下一次推流窗口。</div>
+        <div><b>在账号里的位置</b><span class="big">超过 24%</span><br />用账号自身中位与波动判断，不拿别人绝对值硬化。</div>
+      </div>
+
+      <p class="foot">口径：播放按账号中位数比较；留存取单条实测，未采集不做推断。</p>
+    </div>
+  </main>
+</div>
+</body>
+</html>
