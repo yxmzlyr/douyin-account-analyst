@@ -26,11 +26,52 @@ const LOAD_TIMEOUT = 18_000
 /** 单页等待数据的上限（轮询，拿到就走） */
 const SETTLE_TIMEOUT = 4_500
 
+const pendingSyncs = new Map<string, Promise<SyncResult>>()
+const activeCaptures = new Map<string, number>()
+/** 当前账号还开着的深度采集窗口：曲线读图时直接从这里抓画面，不用用户再手动截图 */
+const captureWindows = new Map<string, BrowserWindow[]>()
+
+/** 取最近打开且还活着的采集窗口；优先能看见的那个 */
+export function activeCaptureWindow(profileId: string): BrowserWindow | null {
+  const list = (captureWindows.get(profileId) ?? []).filter((w) => !w.isDestroyed())
+  if (!list.length) return null
+  const visible = list.filter((w) => w.isVisible())
+  return (visible.length ? visible : list).at(-1) ?? null
+}
+let syncQueue: Promise<void> = Promise.resolve()
+let shutdownRequested = false
+
+/** 同步共用登录分区请求拦截器和采集状态，任何时刻只允许一个底层任务运行。 */
+export function stopSyncsAndWait(): Promise<void> {
+  shutdownRequested = true
+  return Promise.allSettled([...pendingSyncs.values()]).then(() => undefined)
+}
+
+export function isSyncRunning(profileId: string): boolean {
+  return pendingSyncs.has(profileId)
+}
+
+export function isProfileBusy(profileId: string): boolean {
+  return isSyncRunning(profileId) || (activeCaptures.get(profileId) ?? 0) > 0
+}
+
 /** 同步窗口只留文档、脚本与 XHR：图片/视频/字体对取数没用，却占掉大半加载时间 */
 const BLOCKED_TYPES = new Set(['image', 'media', 'font', 'ping', 'cspReport'])
 
 function timeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
-  return Promise.race([p.then((v) => v as T | null).catch(() => null), wait(ms).then(() => null)])
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms)
+    p.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      () => {
+        clearTimeout(timer)
+        resolve(null)
+      }
+    )
+  })
 }
 
 /**
@@ -73,23 +114,49 @@ function detachBlocker(): void {
  * 自动同步：在后台（隐藏窗口）打开总览与作品管理，边加载边解析。
  * 三处提速：屏蔽图片视频字体、拿到足够数据就提前退出、每页设硬超时。
  */
-export async function runSync(profile: Profile, onStage?: (stage: string, detail?: string) => void): Promise<SyncResult> {
+export function runSync(profile: Profile, onStage?: (stage: string, detail?: string) => void): Promise<SyncResult> {
+  if (shutdownRequested) return Promise.reject(new Error('APP_SHUTTING_DOWN'))
+  const active = pendingSyncs.get(profile.id)
+  if (active) return active
+
+  const operation = syncQueue.then(() => runSyncSingle(profile, onStage))
+  syncQueue = operation.then(() => undefined, () => undefined)
+  pendingSyncs.set(profile.id, operation)
+  void operation.then(
+    () => {
+      if (pendingSyncs.get(profile.id) === operation) pendingSyncs.delete(profile.id)
+    },
+    () => {
+      if (pendingSyncs.get(profile.id) === operation) pendingSyncs.delete(profile.id)
+    }
+  )
+  return operation
+}
+
+async function runSyncSingle(profile: Profile, onStage?: (stage: string, detail?: string) => void): Promise<SyncResult> {
   if (!(await hasLogin(profile))) throw new Error('NEED_LOGIN')
 
   const runId = startRun(profile.id)
-  const win = new BrowserWindow({
-    show: false,
-    width: 1280,
-    height: 880,
-    webPreferences: {
-      partition: profile.partition,
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-      backgroundThrottling: false
-    }
-  })
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  let win: BrowserWindow
+  try {
+    win = new BrowserWindow({
+      show: false,
+      width: 1280,
+      height: 880,
+      webPreferences: {
+        partition: profile.partition,
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        backgroundThrottling: false
+      }
+    })
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    finishRun(runId, 'failed', 0, 0, message)
+    throw err
+  }
 
   const harvester = new Harvester(win.webContents)
   // 作品列表放第一位：它同时带账号信息与作品指标，通常一页就够；
@@ -211,12 +278,10 @@ export async function runSync(profile: Profile, onStage?: (stage: string, detail
     // 推荐流里别人的视频当成作品写进来，这些 id 不会再出现在 work_list 里。
     // 没抓全就一律不动，避免把分页外的真作品误删。
     let pruned = 0
-    const complete = latest.totalHint !== null && latest.videos.length >= latest.totalHint
-    if (complete) {
-      pruned = pruneVideos(profile.id, latest.videos.map((v) => v.awemeId))
-    }
-
+    const complete = latest.videos.length > 0 && latest.totalHint !== null && latest.videos.length >= latest.totalHint
     const saved = saveVideos(latest.videos, 'harvest', profile.id)
+    // 先把新快照提交成功，再清掉旧快照。即使清理阶段失败，也保留最新作品数据。
+    if (complete) pruned = pruneVideos(profile.id, latest.videos.map((v) => v.awemeId))
 
     const summary: HarvestSummary = {
       captures: harvester.captures.length,
@@ -272,13 +337,15 @@ export function openCaptureWindow(
       sandbox: true
     }
   })
+  activeCaptures.set(profile.id, (activeCaptures.get(profile.id) ?? 0) + 1)
+  captureWindows.set(profile.id, [...(captureWindows.get(profile.id) ?? []), win])
   win.setMenuBarVisibility(false)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
   const harvester = new Harvester(win.webContents, () => {
     onEvent?.({ type: 'capture', detail: `${harvester.captures.length} 个接口` })
   })
-  void harvester.attach()
+  void harvester.attach().catch((err) => appendLog(`深度采集器启动失败: ${err instanceof Error ? err.message : String(err)}`))
 
   win.webContents.on('did-finish-load', async () => {
     await harvester.attach()
@@ -290,6 +357,12 @@ export function openCaptureWindow(
   })
 
   win.on('closed', () => {
+    const open = (captureWindows.get(profile.id) ?? []).filter((w) => w !== win && !w.isDestroyed())
+    if (open.length) captureWindows.set(profile.id, open)
+    else captureWindows.delete(profile.id)
+    const remaining = (activeCaptures.get(profile.id) ?? 1) - 1
+    if (remaining > 0) activeCaptures.set(profile.id, remaining)
+    else activeCaptures.delete(profile.id)
     harvester.detach()
     try {
       const result = normalizeCaptures(harvester.captures, loadFieldMap())
@@ -306,7 +379,7 @@ export function openCaptureWindow(
     }
   })
 
-  win.loadURL(DOUYIN.content)
+  void win.loadURL(DOUYIN.content).catch((err) => appendLog(`深度采集页加载失败: ${err instanceof Error ? err.message : String(err)}`))
   return win
 }
 

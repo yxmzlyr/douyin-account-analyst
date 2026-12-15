@@ -293,15 +293,101 @@ function dropPct(v: number): string {
   return `${(v * 100).toFixed(1)}pt`
 }
 
-const spot = computed(() => {
+/** 作品概览：抖音数据后台「投稿概览」那种一排数字卡 */
+const stats = computed(() => {
   const m = video.value?.metrics
   if (!m) return []
   return [
-    { label: '播放', value: num(m.playCount), tone: '' },
-    { label: '2 秒跳出', value: pct(m.exit2s, 1), tone: 'bad' },
-    { label: '5 秒完播', value: pct(m.finish5s, 1), tone: 'good' },
+    { label: '播放量', value: num(m.playCount), tone: '' },
+    { label: '点赞', value: num(m.likeCount), tone: '' },
+    { label: '评论', value: num(m.commentCount), tone: '' },
+    { label: '分享', value: num(m.shareCount), tone: '' },
+    { label: '2 秒跳出率', value: pct(m.exit2s, 1), tone: 'bad' },
+    { label: '5 秒完播率', value: pct(m.finish5s, 1), tone: 'good' },
+    { label: '完播率', value: pct(m.finishRate, 1), tone: '' },
     { label: '平均播放', value: m.avgPlaySec === null ? '—' : `${m.avgPlaySec.toFixed(1)}s`, tone: '' }
   ]
+})
+
+/* ---------------- 趋势：指标切换（一条线一张图，像数据后台） ---------------- */
+
+type TrendKey = 'play' | 'exit2s' | 'finish5s' | 'finishRate'
+const TREND_TABS: { key: TrendKey; label: string }[] = [
+  { key: 'play', label: '播放量' },
+  { key: 'exit2s', label: '2 秒跳出率' },
+  { key: 'finish5s', label: '5 秒完播率' },
+  { key: 'finishRate', label: '完播率' }
+]
+const trendTab = ref<TrendKey>('play')
+
+const trendFormat = computed<'num' | 'pct'>(() => (trendTab.value === 'play' ? 'num' : 'pct'))
+const trendYMax = computed<number | undefined>(() => (trendTab.value === 'play' ? undefined : 1))
+
+const trendSeries = computed<CurveSeries[]>(() => {
+  const list = curves.value?.samples ?? []
+  const bm = benchmarks.value
+  if (trendTab.value === 'exit2s') {
+    return [
+      { label: '2 秒跳出率', data: list.map((s) => s.exit2s), tone: 'signal', fill: true },
+      { label: `健康线 ${pct(bm.exit2sHealthy, 0)}`, data: list.map(() => bm.exit2sHealthy), tone: 'muted', dash: true }
+    ]
+  }
+  if (trendTab.value === 'finish5s') {
+    return [
+      { label: '5 秒完播率', data: list.map((s) => s.finish5s), tone: 'good', fill: true },
+      { label: `健康线 ${pct(bm.finish5sHealthy, 0)}`, data: list.map(() => bm.finish5sHealthy), tone: 'muted', dash: true }
+    ]
+  }
+  if (trendTab.value === 'finishRate') {
+    return [
+      { label: '完播率', data: list.map((s) => s.finishRate), tone: 'accent', fill: true },
+      { label: `基准 ${pct(bm.finishBaseline, 0)}`, data: list.map(() => bm.finishBaseline), tone: 'muted', dash: true }
+    ]
+  }
+  return [
+    { label: '播放量', data: list.map((s) => s.playCount), tone: 'ink', fill: true },
+    { label: '点赞', data: list.map((s) => s.likeCount), tone: 'accent', dash: true, axis: 'y1' }
+  ]
+})
+
+const trendNote = computed(() => {
+  if (sampleCount.value === 0) return ''
+  if (sampleCount.value === 1) return '第一次同步只记到 1 个点；每同步一次多一个点，两个点就连成线。'
+  if (trendTab.value === 'exit2s' && exitGapNote.value) return exitGapNote.value
+  if (trendTab.value === 'finish5s' && finishGapNote.value) return finishGapNote.value
+  return ''
+})
+
+/* ---------------- 账号趋势：平台给的逐日序列，换号第一天就有 ---------------- */
+
+const ACCOUNT_TABS: { key: string; label: string }[] = [
+  { key: 'play', label: '播放量' },
+  { key: 'digg', label: '点赞' },
+  { key: 'comment', label: '评论' },
+  { key: 'share', label: '分享' },
+  { key: 'fans', label: '粉丝数' },
+  { key: 'new_fans', label: '新增粉丝' },
+  { key: 'profile', label: '主页访问' },
+  { key: 'account_search', label: '账号搜索' },
+  { key: 'post_search', label: '作品搜索' }
+]
+
+const accountExtra = computed(() => (appState.bundle?.panels?.extra ?? []).filter((m) => (m.series?.length ?? 0) > 0))
+const accountTabs = computed(() => ACCOUNT_TABS.filter((t) => accountExtra.value.some((m) => m.key === t.key)))
+const accountHasSeries = computed(() => accountTabs.value.length > 0)
+const accountTab = ref('play')
+/** 选中的指标没有逐日序列时退回第一个有数据的：bundle 先到、组件后挂载，watch 等不到变化 */
+const activeAccountTab = computed(() =>
+  accountTabs.value.some((t) => t.key === accountTab.value) ? accountTab.value : (accountTabs.value[0]?.key ?? '')
+)
+
+const accountMetric = computed(() => accountExtra.value.find((m) => m.key === activeAccountTab.value) ?? null)
+const accountLabels = computed(() => (accountMetric.value?.series ?? []).map((p) => p.date.slice(5)))
+const accountSeries = computed<CurveSeries[]>(() => {
+  const m = accountMetric.value
+  if (!m?.series?.length) return []
+  const label = ACCOUNT_TABS.find((t) => t.key === activeAccountTab.value)?.label ?? '数值'
+  return [{ label, data: m.series.map((p) => p.count), tone: 'accent', fill: true }]
 })
 
 function openDetail(): void {
@@ -338,6 +424,9 @@ const SHOT_PANELS: { kind: ShotKind; label: string; hint: string }[] = [
   }
 ]
 
+/** 走势三张图（播放 / 跳出 / 完播）的读图入口：留存在下面单独一块 */
+const TREND_SHOTS = SHOT_PANELS.filter((p) => p.kind !== 'retention')
+
 async function readShot(kind: ShotKind, dataUrl: string): Promise<void> {
   if (!selectedId.value || reading.value) return
   reading.value = kind
@@ -355,6 +444,27 @@ async function readShot(kind: ShotKind, dataUrl: string): Promise<void> {
     notify(err instanceof Error ? err.message : '读图失败')
   } finally {
     reading.value = ''
+  }
+}
+
+/** 从深度采集窗口直接抓画面读图：抓图在主进程做，拿到 dataUrl 后走和上传同一套解析 */
+const grabbing = ref<ShotKind | ''>('')
+
+async function grabShot(kind: ShotKind): Promise<void> {
+  if (!selectedId.value || reading.value || grabbing.value) return
+  grabbing.value = kind
+  try {
+    const res = await api.grabCapture(kind)
+    if (!res.ok || !res.dataUrl) {
+      notify(res.message || '没有抓到画面')
+      return
+    }
+    grabbing.value = ''
+    await readShot(kind, res.dataUrl)
+  } catch (err) {
+    notify(err instanceof Error ? err.message : '抓取采集窗口失败')
+  } finally {
+    grabbing.value = ''
   }
 }
 
@@ -387,22 +497,21 @@ const KIND_NAME: Record<ShotKind, string> = {
     </section>
 
     <template v-else>
-      <!-- 顶部：选作品 + 当前四个数 -->
+      <!-- 顶部：选作品 -->
       <section class="head card">
         <div class="head-main">
           <div class="pick">
             <label class="pick-label t-tiny" for="curve-video">作品</label>
-            <select id="curve-video" class="field pick-select" :value="selectedId ?? ''" @change="pick(($event.target as HTMLSelectElement).value)">
+            <select
+              id="curve-video"
+              class="field pick-select"
+              :value="selectedId ?? ''"
+              @change="pick(($event.target as HTMLSelectElement).value)"
+            >
               <option v-for="v in videos" :key="v.awemeId" :value="v.awemeId">
                 {{ v.title.slice(0, 42) }}
               </option>
             </select>
-          </div>
-          <div class="spots">
-            <div v-for="s in spot" :key="s.label" class="spot">
-              <span class="t-tiny">{{ s.label }}</span>
-              <b class="mono" :class="s.tone">{{ s.value }}</b>
-            </div>
           </div>
         </div>
         <div class="head-actions">
@@ -418,144 +527,94 @@ const KIND_NAME: Record<ShotKind, string> = {
         当前是演示数据：曲线按固定的演示形状生成，真实同步后替换为实际采样。
       </p>
 
-      <!-- 第一天：只有一次采样。不摆四张空图，先把这一次说清楚 -->
-      <section v-if="singlePoint || noSamples" class="card block first-day">
-        <header class="block-head">
-          <div>
-            <h2 class="block-title">{{ noSamples ? '这条还没有采样' : '第一次同步：还没有走势' }}</h2>
-            <p class="block-desc">
-              {{
-                noSamples
-                  ? '同步一次就会记下第一个点。曲线要两个点以上才连得起来。'
-                  : '平台每天累计播放，我们每次同步记一个点。现在只有 1 个点，所以下面是"当前值"而不是折线——再同步一次（或明天自动同步）就会变成走势。'
-              }}
-            </p>
-          </div>
-          <span class="tag tag-warn">{{ sampleCount }} 次采样</span>
-        </header>
-
-        <div v-if="sampleCount" class="first-grid">
-          <div class="first-cell">
-            <p class="cell-title">播放 / 点赞 · 当前值</p>
-            <CurveChart :labels="['刚刚']" :series="singlePlaySeries" :height="150" format="num" format1="num" />
-          </div>
-          <div class="first-cell">
-            <p class="cell-title">2 秒跳出率 · 当前值</p>
-            <CurveChart
-              v-if="singleExitSeries.length"
-              :labels="['刚刚']"
-              :series="singleExitSeries"
-              :height="150"
-              format="pct"
-              empty-text="这条没采到 2 秒跳出率"
-            />
-            <p v-else class="cell-empty">
-              这次同步没拿到 2 秒跳出率。它来自 item_analysis 那条接口，深度采集失败时就是空的——
-              可以到「数据源」重同步，或直接在下面用截图补上。
-            </p>
-          </div>
-          <div class="first-cell">
-            <p class="cell-title">5 秒完播率 · 当前值</p>
-            <CurveChart
-              v-if="singleFinishSeries.length"
-              :labels="['刚刚']"
-              :series="singleFinishSeries"
-              :height="150"
-              format="pct"
-              :y-max="1"
-              empty-text="这条没采到 5 秒完播率"
-            />
-            <p v-else class="cell-empty">这次同步没拿到 5 秒完播率，原因同上。</p>
-          </div>
-        </div>
-
-        <div class="first-shot">
-          <p class="cell-title">想现在就看到曲线？把后台的图读进来</p>
-          <div class="shot-grid">
-            <ShotInput
-              v-for="p in SHOT_PANELS"
-              :key="p.kind"
-              :kind="p.kind"
-              :label="p.label"
-              :hint="p.hint"
-              :ready="aiReady"
-              :busy="reading === p.kind"
-              :disabled="Boolean(reading) || !selectedId"
-              @read="(url) => readShot(p.kind, url)"
-              @paste-error="notify"
-            />
+      <!-- 作品概览：对齐抖音数据后台的「投稿概览」 -->
+      <section class="card overview">
+        <div class="stat-grid">
+          <div v-for="s in stats" :key="s.label" class="stat">
+            <span class="stat-label">{{ s.label }}</span>
+            <b class="stat-value" :class="s.tone">{{ s.value }}</b>
           </div>
         </div>
       </section>
 
-      <!-- 01 播放量 -->
-      <section v-if="!singlePoint && !noSamples" class="card block">
+      <!-- 趋势：一条线一张图，指标用 tab 切 -->
+      <section class="card block">
         <header class="block-head">
           <div>
-            <h2 class="block-title">01 · 播放量走势</h2>
+            <h2 class="block-title">趋势</h2>
             <p class="block-desc">每次同步记一个点。平台按天累计，这里按同步时刻采样，所以线是台阶状的。</p>
           </div>
           <span class="tag">{{ sampleCount }} 次采样</span>
         </header>
+        <div class="metric-tabs">
+          <button
+            v-for="t in TREND_TABS"
+            :key="t.key"
+            class="metric-tab"
+            :class="{ active: trendTab === t.key }"
+            @click="trendTab = t.key"
+          >
+            {{ t.label }}
+          </button>
+        </div>
         <CurveChart
           :labels="labels"
-          :series="playSeries"
+          :series="trendSeries"
           :height="330"
-          format="num"
+          :format="trendFormat"
+          :y-max="trendYMax"
           empty-text="还没有采样点，同步一次后开始记录"
         />
+        <p v-if="trendNote" class="hint-line">{{ trendNote }}</p>
+        <div class="shot-strip">
+          <ShotInput
+            v-for="p in TREND_SHOTS"
+            :key="p.kind"
+            :kind="p.kind"
+            :label="p.label"
+            :hint="p.hint"
+            :ready="aiReady"
+            :busy="reading === p.kind"
+            :grabbing="grabbing === p.kind"
+            :disabled="Boolean(reading || grabbing) || !selectedId"
+            @read="(url) => readShot(p.kind, url)"
+            @grab="grabShot(p.kind)"
+            @paste-error="notify"
+          />
+        </div>
       </section>
 
-      <!-- 02 跳出率 -->
-      <section v-if="!singlePoint && !noSamples" class="card block">
+      <!-- 账号趋势：平台给的逐日序列，换号第一天就有 -->
+      <section v-if="accountHasSeries" class="card block">
         <header class="block-head">
           <div>
-            <h2 class="block-title">02 · 2 秒跳出率</h2>
-            <p class="block-desc">越低越好。虚线是按视频时长分档的健康线，超过它说明第一帧没留住人。</p>
+            <h2 class="block-title">账号趋势</h2>
+            <p class="block-desc">
+              创作者中心「数据总览」给的逐日数据，换号第一次同步就有；和上面按作品采样的曲线不是同一口径。
+            </p>
           </div>
-          <span class="tag tag-warn">越低越好</span>
+          <span class="tag">近 {{ accountLabels.length }} 天</span>
         </header>
-        <CurveChart
-          :labels="labels"
-          :series="exitSeries"
-          :height="300"
-          format="pct"
-          empty-text="还没有 2 秒跳出率的采样"
-        />
-        <p v-if="exitGapNote" class="hint-line gap">{{ exitGapNote }}</p>
-        <p v-else-if="sampleCount && !hasExit" class="hint-line">
-          这 {{ sampleCount }} 次采样都没带 2 秒跳出率。留存率只在深度采集成功时才有，下一次同步后这里会补上。
-        </p>
+        <div class="metric-tabs">
+          <button
+            v-for="t in accountTabs"
+            :key="t.key"
+            class="metric-tab"
+            :class="{ active: activeAccountTab === t.key }"
+            @click="accountTab = t.key"
+          >
+            {{ t.label }}
+          </button>
+        </div>
+        <CurveChart :labels="accountLabels" :series="accountSeries" :height="260" format="num" empty-text="这个指标没有逐日数据" />
       </section>
 
-      <!-- 03 完播率 -->
-      <section v-if="!singlePoint && !noSamples" class="card block">
-        <header class="block-head">
-          <div>
-            <h2 class="block-title">03 · 5 秒完播率</h2>
-            <p class="block-desc">越高越好。和跳出率反着看：跳出没降、完播却升，说明问题在中段而不是开头。</p>
-          </div>
-          <span class="tag tag-good">越高越好</span>
-        </header>
-        <CurveChart
-          :labels="labels"
-          :series="finishSeries"
-          :height="300"
-          format="pct"
-          :y-max="1"
-          empty-text="还没有 5 秒完播率的采样"
-        />
-        <p v-if="finishGapNote" class="hint-line gap">{{ finishGapNote }}</p>
-        <p v-else-if="sampleCount && !hasFinish" class="hint-line">
-          这 {{ sampleCount }} 次采样都没带 5 秒完播率。留存率只在深度采集成功时才有，下一次同步后这里会补上。
-        </p>
-      </section>
 
       <!-- 04 跳出分析 -->
       <section class="card block">
         <header class="block-head">
           <div>
-            <h2 class="block-title">04 · 跳出分析 · 观众留存</h2>
+            <h2 class="block-title">观众留存</h2>
             <p class="block-desc">
               横轴是看到第几秒，纵轴是还在看的人占比。实线连接后台给出的真实节点，虚线是 5 秒之后按平均播放时长反推的形状，两者不能当成同一种证据。
             </p>
@@ -608,8 +667,10 @@ const KIND_NAME: Record<ShotKind, string> = {
             :hint="SHOT_PANELS[0].hint"
             :ready="aiReady"
             :busy="reading === 'retention'"
-            :disabled="Boolean(reading) || !selectedId"
+            :grabbing="grabbing === 'retention'"
+            :disabled="Boolean(reading || grabbing) || !selectedId"
             @read="(url) => readShot('retention', url)"
+            @grab="grabShot('retention')"
             @paste-error="notify"
           />
           <div v-if="retentionMerged" class="merged">
@@ -621,7 +682,7 @@ const KIND_NAME: Record<ShotKind, string> = {
         </div>
       </section>
 
-      <!-- 05 读图记录 -->
+      <!-- 读图记录 -->
       <section v-if="shotList.length" class="card block">
         <header class="block-head">
           <div>
@@ -645,7 +706,7 @@ const KIND_NAME: Record<ShotKind, string> = {
         </div>
       </section>
 
-      <!-- 06 采样明细 -->
+      <!-- 采样明细 -->
       <section v-if="curves && sampleCount" class="card block">
         <header class="block-head">
           <div>
@@ -750,6 +811,98 @@ const KIND_NAME: Record<ShotKind, string> = {
 .head-actions {
   flex: none;
   padding-bottom: 2px;
+}
+
+/* 作品概览：抖音数据后台「投稿概览」那种一格一个数的排法 */
+.overview {
+  padding: 14px 20px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 16px;
+  background: var(--surface);
+}
+
+.stat-label {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.stat-value {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.stat-value.bad {
+  color: var(--signal);
+}
+
+.stat-value.good {
+  color: var(--good);
+}
+
+/* 指标切换：一条线一张图，指标用 tab 切 */
+.metric-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 12px;
+  padding: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.metric-tab {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.metric-tab:hover {
+  color: var(--ink);
+}
+
+.metric-tab.active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* 走势读图：三张截图入口并排放在趋势图下面 */
+.shot-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
 .demo-note {
@@ -1066,6 +1219,10 @@ const KIND_NAME: Record<ShotKind, string> = {
 }
 
 @media (max-width: 1180px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .retention-wrap {
     grid-template-columns: 1fr;
   }

@@ -168,14 +168,38 @@ function migrate(database: DatabaseSync): void {
 }
 
 export function initDb(): void {
-  db = new DatabaseSync(dbPath())
-  db.exec('PRAGMA journal_mode = WAL;')
-  db.exec(SCHEMA)
-  migrate(db)
-  // 上次被强杀/断电留下的"运行中"记录，收尾成中断，避免界面上永远转圈
-  db.prepare("UPDATE sync_runs SET status = 'failed', finished_at = ?, message = '上次同步被中断' WHERE status = 'running'").run(
-    Date.now()
-  )
+  const opened = new DatabaseSync(dbPath())
+  db = opened
+  try {
+    opened.exec('PRAGMA busy_timeout = 5000;')
+    opened.exec('PRAGMA journal_mode = WAL;')
+    opened.exec('PRAGMA synchronous = FULL;')
+    opened.exec('BEGIN IMMEDIATE')
+    try {
+      opened.exec(SCHEMA)
+      migrate(opened)
+      // 上次被强杀/断电留下的"运行中"记录，收尾成中断，避免界面上永远转圈
+      opened.prepare("UPDATE sync_runs SET status = 'failed', finished_at = ?, message = '上次同步被中断' WHERE status = 'running'").run(
+        Date.now()
+      )
+      opened.exec('COMMIT')
+    } catch (err) {
+      try {
+        opened.exec('ROLLBACK')
+      } catch {
+        /* 保留迁移原始异常 */
+      }
+      throw err
+    }
+  } catch (err) {
+    db = null
+    try {
+      opened.close()
+    } catch {
+      /* 保留初始化原始异常 */
+    }
+    throw err
+  }
 }
 
 export function getDb(): DatabaseSync {

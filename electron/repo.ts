@@ -1,9 +1,27 @@
 import type { AccountInfo, AccountPanels, AggMetric, HarvestCapture, Profile, SamplePoint, SourceKind, SyncRun, Video, VideoMetrics } from '@shared/types'
 import type { ReviewScan } from '@shared/core/review'
 import { getDb, pruneRawCaptures } from './db'
+import { appendLog } from './store'
 
 const RATE_KEYS = ['exit2s', 'finish5s', 'finishRate', 'coverCtr'] as const
 const CUMULATIVE = ['playCount', 'likeCount', 'commentCount', 'shareCount', 'collectCount'] as const
+
+function transaction<T>(run: () => T): T {
+  const db = getDb()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const value = run()
+    db.exec('COMMIT')
+    return value
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK')
+    } catch {
+      /* 保留触发回滚的原始异常 */
+    }
+    throw err
+  }
+}
 
 interface VideoRow {
   aweme_id: string
@@ -149,16 +167,22 @@ export function createProfile(id: string, partition: string, name = '我的账�
 
 export function removeProfile(id: string): void {
   const db = getDb()
-  db.prepare('DELETE FROM metrics WHERE aweme_id IN (SELECT aweme_id FROM videos WHERE profile_id = ?)').run(id)
-  db.prepare('DELETE FROM videos WHERE profile_id = ?').run(id)
-  db.prepare('DELETE FROM sync_runs WHERE profile_id = ?').run(id)
-  db.prepare('DELETE FROM follower_history WHERE profile_id = ?').run(id)
-  db.prepare('DELETE FROM profiles WHERE id = ?').run(id)
+  transaction(() => {
+    db.prepare('DELETE FROM curve_shots WHERE video_id IN (SELECT aweme_id FROM videos WHERE profile_id = ?)').run(id)
+    db.prepare('DELETE FROM metrics WHERE aweme_id IN (SELECT aweme_id FROM videos WHERE profile_id = ?)').run(id)
+    db.prepare('DELETE FROM videos WHERE profile_id = ?').run(id)
+    db.prepare('DELETE FROM account_metrics WHERE profile_id = ?').run(id)
+    db.prepare('DELETE FROM sync_runs WHERE profile_id = ?').run(id)
+    db.prepare('DELETE FROM follower_history WHERE profile_id = ?').run(id)
+    db.prepare('DELETE FROM profiles WHERE id = ?').run(id)
+  })
 }
 
 export function saveAccount(profileId: string, a: AccountInfo): void {
-  getDb()
-    .prepare(
+  const db = getDb()
+  transaction(() => {
+    db
+      .prepare(
       `UPDATE profiles SET
          name = CASE WHEN ? <> '' THEN ? ELSE name END,
          avatar = CASE WHEN ? <> '' THEN ? ELSE avatar END,
@@ -170,7 +194,7 @@ export function saveAccount(profileId: string, a: AccountInfo): void {
          updated_at = ?
        WHERE id = ?`
     )
-    .run(
+      .run(
       a.nickname, a.nickname,
       a.avatar, a.avatar,
       a.uid, a.uid,
@@ -179,16 +203,15 @@ export function saveAccount(profileId: string, a: AccountInfo): void {
       a.totalLike, a.totalLike,
       a.signature, a.signature,
       a.updatedAt, profileId
-    )
+      )
 
-  const prev = getDb()
-    .prepare('SELECT follower_count FROM follower_history WHERE profile_id = ? ORDER BY id DESC LIMIT 1')
-    .get(profileId) as { follower_count: number } | undefined
-  if (!prev || prev.follower_count !== a.followerCount) {
-    getDb()
-      .prepare('INSERT INTO follower_history (profile_id, at, follower_count) VALUES (?, ?, ?)')
-      .run(profileId, a.updatedAt, a.followerCount)
-  }
+    const prev = db
+      .prepare('SELECT follower_count FROM follower_history WHERE profile_id = ? ORDER BY id DESC LIMIT 1')
+      .get(profileId) as { follower_count: number } | undefined
+    if (!prev || prev.follower_count !== a.followerCount) {
+      db.prepare('INSERT INTO follower_history (profile_id, at, follower_count) VALUES (?, ?, ?)').run(profileId, a.updatedAt, a.followerCount)
+    }
+  })
 }
 
 export function getAccount(profileId: string): AccountInfo | null {
@@ -215,33 +238,36 @@ export function touchSync(profileId: string, at = Date.now()): void {
  * 每次同步一行不覆盖历史，按天累积就能画出账号曲线的长期走势。
  */
 export function saveAccountMetrics(profileId: string, panels: AccountPanels): number {
-  const stmt = getDb().prepare(
+  const db = getDb()
+  const stmt = db.prepare(
     `INSERT INTO account_metrics (profile_id, at, scope, metric_key, metric_label, value, raw, trend_points, series)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
-  let n = 0
-  for (const [scope, list] of [
-    ['overview', panels.overview],
-    ['fans', panels.fans],
-    ['extra', panels.extra ?? []]
-  ] as const) {
-    for (const m of list) {
-      if (!m.key) continue
-      stmt.run(
-        profileId,
-        panels.at,
-        scope,
-        m.key,
-        m.label,
-        m.value,
-        m.raw === null || m.raw === undefined ? null : String(m.raw),
-        m.trendPoints,
-        m.series && m.series.length ? JSON.stringify(m.series) : null
-      )
-      n += 1
+  return transaction(() => {
+    let n = 0
+    for (const [scope, list] of [
+      ['overview', panels.overview],
+      ['fans', panels.fans],
+      ['extra', panels.extra ?? []]
+    ] as const) {
+      for (const m of list) {
+        if (!m.key) continue
+        stmt.run(
+          profileId,
+          panels.at,
+          scope,
+          m.key,
+          m.label,
+          m.value,
+          m.raw === null || m.raw === undefined ? null : String(m.raw),
+          m.trendPoints,
+          m.series && m.series.length ? JSON.stringify(m.series) : null
+        )
+        n += 1
+      }
     }
-  }
-  return n
+    return n
+  })
 }
 
 /** 取最近一次同步的聚合指标，按 scope 分组。 */
@@ -541,12 +567,16 @@ export function pruneVideos(profileId: string, keepAwemeIds: string[]): number {
   if (!drop.length) return 0
 
   const db = getDb()
+  const delShots = db.prepare('DELETE FROM curve_shots WHERE video_id = ?')
   const delMetrics = db.prepare('DELETE FROM metrics WHERE aweme_id = ?')
   const delVideo = db.prepare('DELETE FROM videos WHERE profile_id = ? AND aweme_id = ?')
-  for (const id of drop) {
-    delMetrics.run(id)
-    delVideo.run(profileId, id)
-  }
+  transaction(() => {
+    for (const id of drop) {
+      delShots.run(id)
+      delMetrics.run(id)
+      delVideo.run(profileId, id)
+    }
+  })
   return drop.length
 }
 
@@ -601,13 +631,14 @@ export function listRuns(profileId: string, limit = 8): SyncRun[] {
 
 export function saveCaptures(caps: HarvestCapture[]): void {
   if (!caps.length) return
-  const stmt = getDb().prepare('INSERT INTO raw_captures (url, at, status, body) VALUES (?, ?, ?, ?)')
-  getDb().exec('BEGIN')
   try {
-    for (const c of caps) stmt.run(c.url, c.at, c.status, c.body.slice(0, 400_000))
-    getDb().exec('COMMIT')
-  } catch {
-    getDb().exec('ROLLBACK')
+    const stmt = getDb().prepare('INSERT INTO raw_captures (url, at, status, body) VALUES (?, ?, ?, ?)')
+    // 数据库只保留最近 120 条原始响应，避免一次同步把整批历史响应重复写入 WAL。
+    transaction(() => {
+      for (const c of caps.slice(-120)) stmt.run(c.url, c.at, c.status, c.body.slice(0, 400_000))
+    })
+  } catch (err) {
+    appendLog(`原始接口响应保存失败: ${err instanceof Error ? err.message : String(err)}`)
   }
   pruneRawCaptures()
 }
@@ -634,11 +665,15 @@ export function followerHistorySince(profileId: string, ts: number): { at: numbe
 
 export function clearProfileData(profileId: string): void {
   const db = getDb()
-  db.prepare('DELETE FROM metrics WHERE aweme_id IN (SELECT aweme_id FROM videos WHERE profile_id = ?)').run(profileId)
-  db.prepare('DELETE FROM videos WHERE profile_id = ?').run(profileId)
-  db.prepare('DELETE FROM sync_runs WHERE profile_id = ?').run(profileId)
-  db.prepare('DELETE FROM follower_history WHERE profile_id = ?').run(profileId)
-  db.prepare(
-    `UPDATE profiles SET follower_count = 0, following_count = 0, total_like = 0, last_sync_at = 0 WHERE id = ?`
-  ).run(profileId)
+  transaction(() => {
+    db.prepare('DELETE FROM curve_shots WHERE video_id IN (SELECT aweme_id FROM videos WHERE profile_id = ?)').run(profileId)
+    db.prepare('DELETE FROM metrics WHERE aweme_id IN (SELECT aweme_id FROM videos WHERE profile_id = ?)').run(profileId)
+    db.prepare('DELETE FROM videos WHERE profile_id = ?').run(profileId)
+    db.prepare('DELETE FROM account_metrics WHERE profile_id = ?').run(profileId)
+    db.prepare('DELETE FROM sync_runs WHERE profile_id = ?').run(profileId)
+    db.prepare('DELETE FROM follower_history WHERE profile_id = ?').run(profileId)
+    db.prepare(
+      `UPDATE profiles SET follower_count = 0, following_count = 0, total_like = 0, last_sync_at = 0 WHERE id = ?`
+    ).run(profileId)
+  })
 }

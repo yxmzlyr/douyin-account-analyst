@@ -152,43 +152,43 @@
   --selection: #ebe9ff;
 }
 
-/* Warm creator-studio palette selected as the default skin. */
+/* Creator-studio palette selected as the default skin. */
 [data-skin='studio'] {
-  --bg: #f2eee9;
-  --surface: #fffdfa;
-  --surface-2: #f8f4ee;
-  --surface-3: #eee8df;
-  --surface-4: #e4dccf;
-  --ink: #292621;
-  --ink-2: #4e4941;
-  --sub: #817b74;
-  --muted: #a39a90;
-  --line: #e6ddd2;
-  --line-strong: #d5c8b9;
-  --accent: #dd7454;
+  --bg: #f6f4f1;
+  --surface: #ffffff;
+  --surface-2: #f6f5fb;
+  --surface-3: #efedf7;
+  --surface-4: #e6e3f1;
+  --ink: #24232a;
+  --ink-2: #4d4b56;
+  --sub: #777580;
+  --muted: #9b99a3;
+  --line: #ebe8e3;
+  --line-strong: #dcd9e4;
+  --accent: #6258d8;
   --accent-ink: #ffffff;
-  --accent-soft: #faeee8;
-  --on-accent-soft: #a6533b;
-  --signal: #bf5546;
-  --signal-soft: #faeae5;
-  --good: #54866b;
-  --good-mid: #83a58c;
-  --good-soft: #edf5ee;
-  --warn: #ad7937;
-  --warn-soft: #f9f0df;
-  --bad: #bf5546;
-  --bad-soft: #faeae5;
-  --gold: #a48458;
-  --radius-sm: 5px;
+  --accent-soft: #f1f0ff;
+  --on-accent-soft: #514ac0;
+  --signal: #c45b58;
+  --signal-soft: #fff0ee;
+  --good: #398263;
+  --good-mid: #73a28a;
+  --good-soft: #edf6f0;
+  --warn: #a87a35;
+  --warn-soft: #fff5e7;
+  --bad: #c45b58;
+  --bad-soft: #fff0ee;
+  --gold: #a58554;
+  --radius-sm: 6px;
   --radius: 10px;
   --radius-lg: 12px;
   --radius-xl: 16px;
-  --shadow-1: 0 1px 3px rgba(71, 53, 37, 0.05);
-  --shadow-2: 0 5px 15px rgba(71, 53, 37, 0.06);
-  --shadow-3: 0 12px 30px -18px rgba(71, 53, 37, 0.23);
-  --scroll-thumb: #d7cec2;
-  --scroll-thumb-hover: #c6b9a9;
-  --selection: #f4e4dc;
+  --shadow-1: 0 1px 3px rgba(39, 38, 50, 0.05);
+  --shadow-2: 0 5px 15px rgba(39, 38, 50, 0.06);
+  --shadow-3: 0 12px 30px -18px rgba(39, 38, 50, 0.2);
+  --scroll-thumb: #d8d6df;
+  --scroll-thumb-hover: #c5c2cf;
+  --selection: #ebe9ff;
 }
 
 /* Dark professional skin uses warm chartreuse only for primary actions. */

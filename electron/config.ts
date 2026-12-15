@@ -54,10 +54,12 @@ export const DEFAULT_FIELD_MAP: FieldMapEntry[] = [
   { metric: 'collectCount', keys: ['collect_count', 'collectCount', 'favorite_count', 'fav_count'] },
   { metric: 'durationSec', keys: ['duration', 'video_duration', 'duration_ms', 'item_duration'] },
   { metric: 'exit2s', keys: ['exit_rate_2s', 'two_second_exit_rate', 'bounce_rate_2s', 'exit2s', 'rate_2s_exit', 'two_sec_bounce_rate', 'play_exit_rate_2s'] },
-  { metric: 'finish5s', keys: ['finish_rate_5s', 'five_second_finish_rate', 'play_rate_5s', 'finish5s', 'rate_5s_finish'] },
-  { metric: 'finishRate', keys: ['finish_rate', 'play_finish_rate', 'complete_rate', 'finish_rate_total', 'play_over_rate'] },
+  // work_list 的 items[].metrics 用的就是这组名字：completion_rate / completion_rate_5s /
+  // bounce_rate_2s / avg_view_second。以前漏了 completion_rate，完播率一直是空的。
+  { metric: 'finish5s', keys: ['finish_rate_5s', 'completion_rate_5s', 'five_second_finish_rate', 'play_rate_5s', 'finish5s', 'rate_5s_finish'] },
+  { metric: 'finishRate', keys: ['completion_rate', 'finish_rate', 'play_finish_rate', 'complete_rate', 'finish_rate_total', 'play_over_rate'] },
   { metric: 'coverCtr', keys: ['cover_click_rate', 'cover_ctr', 'click_rate', 'show_click_rate', 'ctr'] },
-  { metric: 'avgPlaySec', keys: ['avg_play_duration', 'average_play_time', 'avg_play_time', 'play_duration_avg'] }
+  { metric: 'avgPlaySec', keys: ['avg_play_duration', 'average_play_duration', 'avg_view_second', 'average_play_time', 'avg_play_time', 'play_duration_avg'] }
 ]
 
 export function userDataFile(...parts: string[]): string {

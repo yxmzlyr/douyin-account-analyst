@@ -17,6 +17,8 @@ export class Harvester {
   private attached = false
   private pending = new Map<string, { url: string; mime: string; status: number }>()
   private buffer: HarvestCapture[] = []
+  private bufferedBytes = 0
+  private droppedCaptures = 0
 
   constructor(
     private readonly wc: WebContents,
@@ -47,10 +49,22 @@ export class Harvester {
     if (method === 'Network.responseReceived') {
       const response = params.response as { url?: string; mimeType?: string; status?: number } | undefined
       const url = response?.url ?? ''
-      if (!url.includes('douyin.com')) return
+      let host = ''
+      try {
+        host = new URL(url).hostname
+      } catch {
+        return
+      }
+      if (host !== 'douyin.com' && !host.endsWith('.douyin.com')) return
       const mime = response?.mimeType ?? ''
       if (!/json|text\/plain/i.test(mime) && !/api|janus|aweme/.test(url)) return
+      if (this.pending.size >= 512) this.pending.delete(this.pending.keys().next().value as string)
       this.pending.set(String(params.requestId), { url, mime, status: response?.status ?? 0 })
+      return
+    }
+
+    if (method === 'Network.loadingFailed') {
+      this.pending.delete(String(params.requestId))
       return
     }
 
@@ -69,8 +83,14 @@ export class Harvester {
         if (body.length < 40 || body.length > 4_000_000) return
         const head = body.trimStart()[0]
         if (head !== '{' && head !== '[') return
+        const bytes = Buffer.byteLength(body, 'utf8')
+        if (this.buffer.length >= 240 || this.bufferedBytes + bytes > 48 * 1024 * 1024) {
+          this.droppedCaptures += 1
+          return
+        }
         const cap: HarvestCapture = { url: meta.url, at: Date.now(), status: meta.status, body }
         this.buffer.push(cap)
+        this.bufferedBytes += bytes
         this.onCapture?.(cap)
       } catch {
         /* 部分响应体不可读（缓存/重定向），跳过即可 */
@@ -87,9 +107,12 @@ export class Harvester {
       /* 已分离 */
     }
     this.pending.clear()
+    if (this.droppedCaptures) appendLog(`采集响应达到内存保护上限，略过 ${this.droppedCaptures} 个响应`)
   }
 
   clear(): void {
     this.buffer = []
+    this.bufferedBytes = 0
+    this.droppedCaptures = 0
   }
 }

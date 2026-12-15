@@ -34,6 +34,15 @@ function call<T>(channel: string, payload?: unknown): Promise<T> {
   return bridge.invoke<T>(channel, payload)
 }
 
+/** 从深度采集窗口抓到的截图；失败时带一条能直接给用户看的说明 */
+export interface GrabResult {
+  ok: boolean
+  message?: string
+  dataUrl?: string
+  width?: number
+  height?: number
+}
+
 export interface SyncResponse {
   ok: boolean
   message?: string
@@ -48,6 +57,7 @@ export const api = {
   videoDetail: (id: string) => call<VideoDetail | null>('video:detail', id),
   videoCurves: (id: string) => call<VideoCurves | null>('video:curves', id),
   readShot: (req: ShotParseRequest) => call<ShotParseResult>('curve:read-shot', req),
+  grabCapture: (kind: string) => call<GrabResult>('curve:grab-capture', { kind }),
   deleteShot: (id: number) => call<{ ok: boolean }>('curve:delete-shot', id),
   titleWords: () => call<TitleWordReport>('analysis:title-words'),
   exportExcel: () => call<{ ok: boolean; path?: string; message: string }>('export:excel'),

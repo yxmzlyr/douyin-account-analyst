@@ -1,0 +1,6 @@
+const { app, BrowserWindow } = require('electron')
+const fs = require('fs')
+const path = require('path')
+app.disableHardwareAcceleration()
+app.commandLine.appendSwitch('force-device-scale-factor','1')
+app.whenReady().then(async()=>{const dir=__dirname;const win=new BrowserWindow({width:1600,height:1000,useContentSize:true,show:false,backgroundColor:'#f4f4f6',webPreferences:{offscreen:true,contextIsolation:true}});try{await win.loadFile(path.join(dir,'preview.html'));await win.webContents.executeJavaScript('document.fonts.ready');await win.webContents.executeJavaScript("document.querySelector('.switch').style.display='none'");for(const id of ['studio','focus','signal']){await win.webContents.executeJavaScript(`(()=>{document.querySelectorAll('.canvas').forEach(x=>x.classList.toggle('active',x.id===${JSON.stringify(id)}));document.querySelectorAll('.switch button').forEach(x=>x.classList.toggle('active',x.dataset.show===${JSON.stringify(id)}));})()`);await new Promise(r=>setTimeout(r,250));fs.writeFileSync(path.join(dir,`preview-${id}.png`),(await win.webContents.capturePage()).toPNG());console.log(`captured ${id}`)}}finally{win.destroy()}app.exit(0)})

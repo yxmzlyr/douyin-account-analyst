@@ -21,10 +21,13 @@ const props = defineProps<{
   ready: boolean
   busy: boolean
   disabled: boolean
+  /** 正在从深度采集窗口抓画面 */
+  grabbing?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'read', dataUrl: string): void
+  (e: 'grab'): void
   (e: 'paste-error', message: string): void
 }>()
 
@@ -94,9 +97,19 @@ defineExpose({ onPaste })
   >
     <div class="shot-head">
       <span class="shot-name">{{ label }}</span>
-      <button class="btn btn-xs" :disabled="disabled || busy" @click="input?.click()">
-        {{ busy ? '读取中…' : '选图 / 粘贴' }}
-      </button>
+      <span class="shot-actions">
+        <button
+          class="btn btn-xs"
+          :disabled="disabled || busy || grabbing"
+          title="把深度采集窗口提到前台并截取当前画面，直接读图"
+          @click="emit('grab')"
+        >
+          {{ grabbing ? '抓取中…' : '抓取采集窗口' }}
+        </button>
+        <button class="btn btn-xs" :disabled="disabled || busy || grabbing" @click="input?.click()">
+          {{ busy ? '读取中…' : '选图 / 粘贴' }}
+        </button>
+      </span>
       <input ref="input" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onPick" />
     </div>
     <p class="shot-hint">{{ ready ? hint : '未配置读图模型：到「设置」填好接口地址、Key 和读图模型名后可用。' }}</p>
@@ -139,6 +152,13 @@ defineExpose({ onPaste })
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shot-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex: none;
 }
 
 .shot-name {

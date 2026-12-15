@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { app, BrowserWindow, Menu, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron'
 import { initDb, closeDb } from './db'
 import { registerIpc } from './ipc'
 import { startLocalApi, stopLocalApi } from './server'
@@ -7,7 +7,7 @@ import { initUpdater } from './updater'
 import { appendLog, loadSettings } from './store'
 import { captureAll } from './capture'
 import { hasLogin, openLoginWindow } from './douyin/session'
-import { runSync } from './douyin/sync'
+import { runSync, stopSyncsAndWait } from './douyin/sync'
 import { activeProfile, invalidateCache } from './service'
 
 /**
@@ -51,6 +51,12 @@ if (!BYPASS_LOCK && !app.requestSingleInstanceLock()) {
 
   process.on('uncaughtException', (err) => {
     appendLog(`未捕获异常: ${err?.stack ?? String(err)}`)
+    // 主进程状态在未捕获异常后无法可靠判断，记录现场后走受控退出流程。
+    app.quit()
+  })
+
+  process.on('unhandledRejection', (reason) => {
+    appendLog(`未处理的异步异常: ${reason instanceof Error ? reason.stack ?? reason.message : String(reason)}`)
   })
 
   app.whenReady().then(async () => {
@@ -61,6 +67,12 @@ if (!BYPASS_LOCK && !app.requestSingleInstanceLock()) {
       initDb()
     } catch (err) {
       appendLog(`数据库初始化失败: ${String(err)}`)
+      dialog.showErrorBox(
+        '账号分析工作台无法启动',
+        `本地数据库无法打开。请确认磁盘空间和用户目录权限正常，然后重启软件。\n\n数据目录：${app.getPath('userData')}\n\n${err instanceof Error ? err.message : String(err)}`
+      )
+      app.quit()
+      return
     }
 
     registerIpc()
@@ -155,9 +167,19 @@ if (!BYPASS_LOCK && !app.requestSingleInstanceLock()) {
     if (process.platform !== 'darwin') app.quit()
   })
 
-  app.on('before-quit', () => {
+  let shutdownStarted = false
+  let shutdownComplete = false
+  app.on('before-quit', (event) => {
+    if (shutdownComplete) return
+    event.preventDefault()
+    if (shutdownStarted) return
+    shutdownStarted = true
     stopLocalApi()
-    closeDb()
+    void stopSyncsAndWait().finally(() => {
+      closeDb()
+      shutdownComplete = true
+      app.quit()
+    })
   })
 }
 
@@ -203,7 +225,7 @@ function createMainWindow(): BrowserWindow {
      * 标题栏、最小化/最大化/关闭改为界面自绘（见 App.vue 的 .win-ctrls）。
      */
     frame: false,
-    backgroundColor: '#f2eee9',
+    backgroundColor: '#f6f4f1',
     title: '账号分析工作台',
     icon: appIcon(),
     autoHideMenuBar: true,
@@ -224,9 +246,15 @@ function createMainWindow(): BrowserWindow {
   win.on('unmaximize', pushMaxState)
 
   win.once('ready-to-show', () => win.show())
-  // 渲染层报错在打包后没有可见控制台，落到日志里，否则图表空白时无从查起
-  win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
-    if (level >= 2) appendLog(`[renderer] ${message} (${sourceId}:${line})`)
+  // 渲染层报错在打包后没有可见控制台，落到日志里，否则图表空白时无从查起。
+  // Electron 45 起 console-message 的第一个参数是 Event 对象（带 level/message/lineNumber/sourceId），
+  // 老的 (e, level, message, line, sourceId) 位置参数已废弃——两种都接，避免升级后日志静默失效。
+  win.webContents.on('console-message', (event, level, message, line, sourceId) => {
+    const e = event as unknown as { level?: string | number; message?: string; lineNumber?: number; sourceId?: string }
+    const lv = typeof e.level === 'string' || typeof e.level === 'number' ? e.level : level
+    const msg = e.message ?? message ?? ''
+    const isError = lv === 'error' || lv === 'warning' || (typeof lv === 'number' && lv >= 2)
+    if (isError) appendLog(`[renderer] ${msg} (${e.sourceId ?? sourceId}:${e.lineNumber ?? line})`)
   })
   win.webContents.on('render-process-gone', (_e, details) => {
     appendLog(`[renderer] 进程退出: ${details.reason} exitCode=${details.exitCode}`)

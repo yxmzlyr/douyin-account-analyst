@@ -13,6 +13,12 @@ body,
   margin: 0;
 }
 
+/* 窗口被系统或外部页面状态压低透明度时，保持工作台内容清晰可读。 */
+html,
+.app {
+  opacity: 1 !important;
+}
+
 html {
   background: var(--bg);
 }

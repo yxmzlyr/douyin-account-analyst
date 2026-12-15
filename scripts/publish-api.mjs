@@ -217,6 +217,26 @@ function readLatestYml() {
   return { version, assets }
 }
 
+/**
+ * Release 说明：优先 release-notes/<版本>.md（可以用 PUBLISH_RELEASE_NOTES 指一个文件），
+ * 都没有时退回一条通用说明。说明属于「这次发什么」的临时文案，不写死在脚本里。
+ */
+function readReleaseBody(version) {
+  const candidates = [
+    process.env.PUBLISH_RELEASE_NOTES,
+    path.join(ROOT, 'release-notes', `${version}.md`),
+    path.join(ROOT, 'RELEASE_NOTES.md')
+  ].filter(Boolean)
+  for (const file of candidates) {
+    const abs = path.isAbsolute(file) ? file : path.join(ROOT, file)
+    if (fs.existsSync(abs)) {
+      const text = fs.readFileSync(abs, 'utf8').trim()
+      if (text) return text
+    }
+  }
+  return `账号分析工作台 ${version}。安装包下载后直接覆盖安装，本机数据与登录态自动保留。`
+}
+
 async function publishRelease() {
   const { version, assets } = readLatestYml()
   const tag = `v${version}`
@@ -232,27 +252,7 @@ async function publishRelease() {
     release = await api('POST', `/repos/${OWNER}/${REPO}/releases`, {
       tag_name: tag,
       name: `账号分析工作台 ${version}`,
-      body: [
-        '## 本次更新',
-        '',
-        '**三套界面皮肤，顶栏直接切**',
-        '- 现代浅色 / 工作室 / 专业深色，右上角「皮肤」下拉即点即换，选择记在本机，下次启动还是它',
-        '- 切换在首帧之前完成，不会先闪一下默认配色再变色',
-        '',
-        '**工作室皮肤换了骨架**',
-        '- 主导航从左侧栏搬到顶栏：概览 / 作品 / 曲线 / 诊断 / 合规常驻，其余收进「更多」',
-        '- 左栏收窄成细轨，正文区更宽，表格和判断依据不再被挤',
-        '',
-        '**深浅换肤是真换，不是滤镜**',
-        '- 窗口底色随皮肤一起切（浅色 #f2eee9 / #eff1f4，深色 #171a1e），无边框标题栏不再有白边',
-        '- 概览、作品复盘（三栏）、合规三个重页面在三套皮肤下逐页截图验收，无错位、无溢出',
-        '',
-        '**判断依据对齐了同一件事**',
-        '- 分发不足时，证据统一指向「最低播放的非零作品」：0 播放通常只是数据还没回传，拿它判断留存会得出错误结论',
-        '- 「这 5 条」改为按实际条数显示，不足 5 条时不再说成 5 条',
-        '',
-        '安装包下载后直接覆盖安装，本机数据与登录态自动保留。'
-      ].join('\n'),
+      body: readReleaseBody(version),
       draft: false,
       prerelease: false
     })

@@ -259,7 +259,7 @@ const evidence = computed(() => {
   return [
     { key: 'exit2s', label: '2 秒跳出', value: exits, limit: '≤40%', ok: exits !== null ? exits <= 0.4 : null },
     { key: 'finish5s', label: '5 秒完播', value: hooks, limit: '≥45%', ok: hooks !== null ? hooks >= 0.45 : null },
-    { key: 'finish', label: '完播率', value: finish, limit: '≥6%', ok: finish !== null ? finish >= 0.06 : null, empty: '后台不开放' }
+    { key: 'finish', label: '完播率', value: finish, limit: '≥6%', ok: finish !== null ? finish >= 0.06 : null, empty: '未采集' }
   ]
 })
 
@@ -328,6 +328,35 @@ const suggestion = computed<{ title: string; detail: string; note: string; more:
 })
 
 const overview = computed(() => bundle.value?.overview)
+
+const avgExit2s = computed(() => avg(videos.value.map((v) => v.metrics.exit2s).filter((v): v is number => v !== null)))
+const avgFinish5s = computed(() => avg(videos.value.map((v) => v.metrics.finish5s).filter((v): v is number => v !== null)))
+
+/** 使用已采集作品的发布时间与播放量绘图，不把作品累计播放冒充成每日账号总量。 */
+const trendRows = computed(() => (overview.value?.trend ?? []).slice(-14))
+const trendPlayTotal = computed(() => trendRows.value.reduce((sum, item) => sum + item.play, 0))
+const trendLinePath = computed(() => {
+  const rows = trendRows.value
+  if (!rows.length) return ''
+  const max = Math.max(...rows.map((item) => item.play), 1)
+  const points = rows.map((item, index) => {
+    const x = rows.length === 1 ? 350 : 16 + (index / (rows.length - 1)) * 668
+    const y = 102 - (item.play / max) * 90
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  })
+  return `M ${points.join(' L ')}`
+})
+const trendPoints = computed(() => {
+  const rows = trendRows.value
+  if (!rows.length) return []
+  const max = Math.max(...rows.map((item) => item.play), 1)
+  return rows.map((item, index) => ({
+    x: rows.length === 1 ? 350 : 16 + (index / (rows.length - 1)) * 668,
+    y: 102 - (item.play / max) * 90,
+    date: item.date,
+    play: item.play
+  }))
+})
 
 /** 近 14 天播放画成竖条：比折线安静，只交代"在涨还是在掉" */
 const trendBars = computed(() => {
@@ -406,186 +435,108 @@ const syncedAt = computed(() => bundle.value?.profile?.lastSyncAt || appState.me
 </script>
 
 <template>
-  <div class="brief">
-    <!-- 页面标题：陈述页面是干什么的，不用口号 -->
+  <div class="brief studio-dashboard">
     <header class="brief-head">
       <div>
-        <h1 class="page-title">账号概览</h1>
+        <p class="studio-eyebrow">创作者工作室　/　账号表现</p>
+        <h1 class="page-title">先看数据，再决定下一步</h1>
         <p class="brief-meta">
-          <span>{{ account?.nickname ?? '未连接账号' }}</span>
-          <span class="sep">·</span>
+          <span>{{ account?.nickname ?? '未连接账号' }}</span><span class="sep">·</span>
           <span class="num">{{ videos.length }}</span> 条作品
-          <span class="sep">·</span>
-          账号中位播放 <span class="num">{{ num(Math.round(playMedian)) }}</span>
+          <span v-if="bundle?.isDemo" class="demo-inline">演示数据</span>
         </p>
       </div>
       <p v-if="syncedAt" class="brief-time num">数据截至 {{ pubTime(syncedAt) }}</p>
     </header>
 
-    <!-- ① 当前问题 -->
-    <section class="sec">
-      <div class="sec-head">
-        <h2 class="sec-title"><span class="idx">01</span>当前问题</h2>
-        <span v-if="stuckNote" class="sec-note">{{ stuckNote }}</span>
-      </div>
+    <section class="studio-kpis" aria-label="账号关键指标">
+      <article class="studio-kpi"><span>作品数量 <small>全部</small></span><b class="num">{{ num(videos.length) }}</b><small>当前账号已采集作品</small></article>
+      <article class="studio-kpi"><span>账号中位播放 <small>有效样本</small></span><b class="num">{{ sampleCount ? num(Math.round(playMedian)) : '—' }}</b><small>{{ sampleCount }} 条作品达到样本线</small></article>
+      <article class="studio-kpi"><span>2 秒跳出 <small>作品均值</small></span><b class="num" :class="{ 'studio-bad': avgExit2s !== null && avgExit2s > 0.4 }">{{ pct(avgExit2s, 0) }}</b><small>健康参考 ≤ 40%</small></article>
+      <article class="studio-kpi"><span>5 秒完播 <small>作品均值</small></span><b class="num" :class="{ 'studio-good': avgFinish5s !== null && avgFinish5s >= 0.45 }">{{ pct(avgFinish5s, 0) }}</b><small>健康参考 ≥ 45%</small></article>
+    </section>
 
-      <template v-if="videos.length">
-        <p class="problem">{{ verdict.main }}</p>
+    <div class="studio-mainrow">
+      <section class="sec studio-trend">
+        <div class="studio-card-head"><h2>播放趋势</h2><span>按发布时间　·　{{ trendRows.length ? `${trendRows[0]?.date}—${trendRows[trendRows.length - 1]?.date}` : '近 14 天' }}</span></div>
+        <div class="studio-trend-total"><b class="num">{{ num(trendPlayTotal) }}</b><span>近 14 天发布作品的累计播放</span></div>
+        <div v-if="trendRows.length" class="studio-line-chart">
+          <svg viewBox="0 0 700 112" preserveAspectRatio="none" role="img" aria-label="近 14 天发布作品播放趋势">
+            <path class="studio-gridline" d="M0 12H700M0 42H700M0 72H700M0 102H700" />
+            <path class="studio-line" :d="trendLinePath" />
+            <circle v-for="point in trendPoints" :key="point.date" class="studio-point" :cx="point.x" :cy="point.y" r="2.5" :aria-label="`${point.date} ${num(point.play)} 次播放`" />
+          </svg>
+        </div>
+        <div v-else class="studio-chart-empty">同步作品数据后，这里会显示趋势。</div>
+      </section>
+
+      <section class="sec studio-priority">
+        <div class="studio-card-head"><h2>优先建议</h2><span v-if="stuck.length" class="studio-status">需要复盘</span></div>
+        <p class="studio-verdict">{{ verdict.main }}</p>
         <p class="problem-sub">{{ verdict.sub }}</p>
-        <p class="counts">
-          共 <b class="num">{{ videos.length }}</b> 条作品，其中
-          <b class="num">{{ stuck.length }}</b> 条播放低于账号中位数的 30%，
-          <b class="num">{{ noPlay.length }}</b> 条还没有播放，
-          <b class="num">{{ hookBad }}</b> 条 5 秒完播没到健康线。
-        </p>
-      </template>
-      <p v-else class="empty">
-        还没有数据。连接抖音创作者中心并同步一次，这里会给出当前问题和下一步动作。
-      </p>
-    </section>
-
-    <!-- ② 优先建议 -->
-    <section v-if="suggestion" class="sec">
-      <div class="sec-head">
-        <h2 class="sec-title"><span class="idx">02</span>优先建议</h2>
-      </div>
-      <p class="advice-title">{{ suggestion.title }}</p>
-      <p class="advice-detail">{{ suggestion.detail }}</p>
-      <p v-if="platformAdvice" class="advice-how">{{ suggestion.note }}</p>
-      <div class="advice-actions">
-        <button class="btn btn-primary" @click="platformAdvice ? openLimited() : openWorst()">
-          {{ platformAdvice ? '查看被处理的作品' : '打开待优化作品' }}
-        </button>
-        <button class="btn" :aria-expanded="showDetails" @click="showDetails = !showDetails">
-          {{ showDetails ? '收起判断依据' : '看判断依据' }}
-        </button>
-      </div>
-    </section>
-
-    <!-- ③ 判断依据 -->
-    <section class="sec">
-      <div class="sec-head">
-        <h2 class="sec-title"><span class="idx">03</span>判断依据</h2>
-        <span class="sec-note">口径：留存取{{ evidenceLabel }}，播放按账号中位数比较</span>
-      </div>
-
-      <div class="ev-grid">
-        <div v-for="e in evidence" :key="e.key" class="ev" :data-ok="e.ok === null ? 'none' : e.ok ? 'yes' : 'no'">
-          <span class="ev-label">{{ e.label }}</span>
-          <span class="ev-value num">{{ e.value === null ? '—' : pct(e.value, 0) }}</span>
-          <span class="ev-bench">
-            {{ e.value === null ? (e.empty ?? '次日回填') : `基准 ${e.limit}` }}
-            <b v-if="e.ok !== null">{{ e.ok ? '达标' : '未达标' }}</b>
-          </span>
+        <template v-if="suggestion">
+          <h3 class="advice-title">{{ suggestion.title }}</h3>
+          <p class="advice-detail">{{ suggestion.detail }}</p>
+          <p v-if="platformAdvice" class="advice-how">{{ suggestion.note }}</p>
+        </template>
+        <div v-else class="studio-no-advice">{{ videos.length ? '目前没有需要优先处理的问题，保持节奏并继续观察。' : '连接抖音创作者中心并同步一次，工作室会给出账号判断。' }}</div>
+        <div class="advice-actions">
+          <button class="btn btn-primary" :disabled="!videos.length" @click="platformAdvice ? openLimited() : openWorst()">
+            {{ platformAdvice ? '查看平台通知' : '打开待优化作品' }}
+          </button>
+          <button class="btn" :aria-expanded="showDetails" @click="showDetails = !showDetails">
+            {{ showDetails ? '收起判断依据' : '查看判断依据' }}
+          </button>
         </div>
+      </section>
+    </div>
 
-        <div class="ev trend">
-          <span class="ev-label">近 14 天播放</span>
-          <div class="sparks">
-            <span v-for="(p, i) in trendBars" :key="i" class="spark" :style="{ height: p }" />
-          </div>
-          <span class="ev-bench">竖条只表示相对高低，不是绝对量</span>
+    <div class="studio-bottomrow">
+      <section class="sec studio-works">
+        <div class="studio-card-head"><h2>待复盘作品</h2><RouterLink to="/videos" class="sec-link">查看全部 {{ videos.length }} 条　→</RouterLink></div>
+        <div v-if="videos.length" class="tbl">
+          <div class="tbl-head"><span>作品</span><span class="ta-r">播放</span><span class="ta-r">5 秒完播</span><span class="ta-r">判定</span><span></span></div>
+          <button v-for="v in reviewRows.slice(0, 4)" :key="v.awemeId" class="tbl-row" @click="open(v.awemeId)">
+            <span class="cell-title"><span class="title-text">{{ cleanTitle(v.title) }}</span><span class="title-meta">{{ pubTime(v.publishAt) }}</span></span>
+            <span class="ta-r num">{{ num(v.metrics.playCount) }}</span>
+            <span class="ta-r num">{{ pct(hookOf(v.awemeId), 0) }}</span>
+            <span class="ta-r"><span v-if="rowFlag(v)" class="flag" :data-low="rowFlag(v)!.low">{{ rowFlag(v)!.text }}</span><span v-else class="flag-none">—</span></span>
+            <span class="ta-r go">查看</span>
+          </button>
         </div>
-      </div>
-
-      <div v-if="showDetails" class="why">
-        <p v-for="(line, i) in why" :key="i">{{ line }}</p>
-        <p class="why-note">{{ suggestion?.note }}</p>
-        <ul v-if="suggestion?.more.length" class="more-actions">
-          <li v-for="a in suggestion.more" :key="a.title">
-            <span class="rest-title">{{ a.title }}</span>
-            <span class="rest-detail">{{ a.detail }}</span>
-          </li>
-        </ul>
-      </div>
-
-      <p class="ledger">
-        <span v-for="it in ledger" :key="it.label">{{ it.label }} <b class="num">{{ it.value }}</b></span>
-        <RouterLink v-if="pendingNotes" to="/compliance">另有 {{ pendingNotes }} 条提醒</RouterLink>
-      </p>
-    </section>
-
-    <!-- ④ 搜索入口 -->
-    <section class="sec">
-      <div class="sec-head">
-        <h2 class="sec-title"><span class="idx">04</span>搜索入口</h2>
-        <span class="sec-note">有人主动搜到你，是站内认知的直接证据</span>
-      </div>
-
-      <template v-if="searchPanel">
-        <div class="search-row">
-          <div class="search-num">
-            <span class="search-label">账号搜索</span>
-            <b class="num">{{ num(searchPanel.account) }}</b>
-            <span class="search-unit">次</span>
+        <p v-else class="empty">同步之后，这里会列出需要逐条复盘的作品。</p>
+        <div v-if="showDetails" class="studio-evidence">
+          <div class="studio-card-head"><h2>判断依据</h2><span>留存取{{ evidenceLabel }}，播放按账号中位数比较</span></div>
+          <div class="ev-grid">
+            <div v-for="e in evidence" :key="e.key" class="ev" :data-ok="e.ok === null ? 'none' : e.ok ? 'yes' : 'no'">
+              <span class="ev-label">{{ e.label }}</span><span class="ev-value num">{{ e.value === null ? '—' : pct(e.value, 0) }}</span>
+              <span class="ev-bench">{{ e.value === null ? (e.empty ?? '次日回填') : `基准 ${e.limit}` }} <b v-if="e.ok !== null">{{ e.ok ? '达标' : '未达标' }}</b></span>
+            </div>
           </div>
-          <div class="search-num">
-            <span class="search-label">作品搜索</span>
-            <b class="num">{{ num(searchPanel.post) }}</b>
-            <span class="search-unit">次</span>
-          </div>
-          <div v-if="searchPanel.profile !== null" class="search-num dim">
-            <span class="search-label">主页访问</span>
-            <b class="num">{{ num(searchPanel.profile) }}</b>
-            <span class="search-unit">次</span>
+          <div class="why"><p v-for="(line, i) in why" :key="i">{{ line }}</p><p v-if="suggestion?.note" class="why-note">{{ suggestion.note }}</p>
+            <ul v-if="suggestion?.more.length" class="more-actions"><li v-for="a in suggestion.more" :key="a.title"><span class="rest-title">{{ a.title }}</span><span class="rest-detail">{{ a.detail }}</span></li></ul>
           </div>
         </div>
+      </section>
 
-        <div v-if="searchPanel.series.length > 1" class="search-sparks">
-          <span
-            v-for="(s, i) in searchPanel.series"
-            :key="i"
-            class="spark"
-            :style="{ height: sparkHeight(s.count ?? 0, searchPanel.max) }"
-            :title="`${s.date}：${s.count ?? 0}`"
-          />
-        </div>
-        <div v-if="searchPanel.series.length > 1" class="search-axis">
-          <span>{{ searchPanel.series[0].date.slice(5) }}</span>
-          <span>{{ searchPanel.series[searchPanel.series.length - 1].date.slice(5) }}</span>
-        </div>
-        <p class="search-note">
-          搜索量小不代表内容差，只说明还没有人在搜你。想让这个数涨，最有效的做法是<strong>把账号名和选题关键词说进视频里</strong>。
-        </p>
-      </template>
-
-      <p v-else class="empty">
-        还没有账号级搜索数据。点右上角「同步数据」跑一次，这里会显示
-        <b>账号搜索、作品搜索、主页访问</b>三项与近 14 天走势（来自创作者中心「数据总览」）。
-      </p>
-    </section>
-
-    <!-- ⑤ 待复盘作品 -->
-    <section class="sec">
-      <div class="sec-head">
-        <h2 class="sec-title"><span class="idx">05</span>待复盘作品</h2>
-        <RouterLink to="/videos" class="sec-link">全部 {{ videos.length }} 条</RouterLink>
-      </div>
-
-      <div v-if="videos.length" class="tbl">
-        <div class="tbl-head">
-          <span>作品</span>
-          <span class="ta-r">播放</span>
-          <span class="ta-r">5 秒完播</span>
-          <span class="ta-r">判定</span>
-          <span></span>
-        </div>
-        <button v-for="v in reviewRows" :key="v.awemeId" class="tbl-row" @click="open(v.awemeId)">
-          <span class="cell-title">
-            <span class="title-text">{{ cleanTitle(v.title) }}</span>
-            <span class="title-meta">{{ pubTime(v.publishAt) }}</span>
-          </span>
-          <span class="ta-r num">{{ num(v.metrics.playCount) }}</span>
-          <span class="ta-r num">{{ pct(hookOf(v.awemeId), 0) }}</span>
-          <span class="ta-r">
-            <span v-if="rowFlag(v)" class="flag" :data-low="rowFlag(v)!.low">{{ rowFlag(v)!.text }}</span>
-            <span v-else class="flag-none">—</span>
-          </span>
-          <span class="ta-r go">查看</span>
-        </button>
-      </div>
-      <p v-else class="empty">同步之后，这里会列出需要逐条复盘的作品。</p>
-    </section>
+      <aside class="studio-aside">
+        <section class="studio-side-metrics">
+          <article class="sec studio-mini"><span>账号权重</span><b>{{ weight ? `${weight.total} / 100` : '—' }}</b><small>{{ weight?.grade ?? '同步后生成' }}</small></article>
+          <article class="sec studio-mini"><span>定位一致度</span><b>{{ positioning ? pct(positioning.consistency, 0) : '—' }}</b><small>基于已采集作品</small></article>
+          <RouterLink v-if="pendingNotes" to="/compliance" class="sec studio-review-link">平台与文案提醒 <b>{{ pendingNotes }} 条</b><span>→</span></RouterLink>
+          <RouterLink v-else to="/compliance" class="sec studio-review-link"><span>合规检测</span><b>查看风险与建议</b><span>→</span></RouterLink>
+        </section>
+        <section class="sec studio-search">
+          <div class="studio-card-head"><h2>搜索入口</h2><RouterLink to="/curves" class="sec-link">数据曲线　→</RouterLink></div>
+          <template v-if="searchPanel">
+            <div class="studio-search-values"><div><span>账号搜索</span><b class="num">{{ num(searchPanel.account) }}</b></div><div><span>作品搜索</span><b class="num">{{ num(searchPanel.post) }}</b></div></div>
+            <div v-if="searchPanel.series.length > 1" class="search-sparks"><span v-for="(s, i) in searchPanel.series" :key="i" class="spark" :style="{ height: sparkHeight(s.count ?? 0, searchPanel.max) }" :title="`${s.date}：${s.count ?? 0}`" /></div>
+            <p class="search-note">有人主动搜到你，是站内认知的直接证据。</p>
+          </template>
+          <p v-else class="empty">同步账号总览后，这里会显示账号搜索与作品搜索数据。</p>
+        </section>
+      </aside>
+    </div>
   </div>
 </template>
 
@@ -1066,6 +1017,473 @@ const syncedAt = computed(() => bundle.value?.profile?.lastSyncAt || appState.me
 
   .tbl-row .ta-r:nth-child(4),
   .tbl-row .go {
+    display: none;
+  }
+}
+
+/* Creator studio skin — dashboard hierarchy follows the selected first preview. */
+.studio-dashboard {
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.brief-head {
+  align-items: flex-end;
+  padding: 2px 1px 4px;
+}
+
+.studio-eyebrow {
+  margin-bottom: 8px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.page-title {
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+
+.brief-meta {
+  margin-top: 7px;
+  font-size: 12px;
+}
+
+.demo-inline {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--on-accent-soft);
+  font-size: 10px;
+}
+
+.studio-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.studio-kpi {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 16px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.studio-kpi > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--sub);
+  font-size: 11px;
+}
+
+.studio-kpi > span small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.studio-kpi > b {
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.studio-kpi > small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.studio-kpi .studio-bad {
+  color: var(--signal);
+}
+
+.studio-kpi .studio-good {
+  color: var(--good);
+}
+
+.studio-mainrow,
+.studio-bottomrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(310px, 0.8fr);
+  gap: 14px;
+}
+
+.studio-mainrow > .sec,
+.studio-bottomrow > .sec,
+.studio-aside > .sec {
+  min-width: 0;
+  margin: 0;
+  border-radius: var(--radius-lg);
+}
+
+.studio-trend {
+  min-height: 292px;
+  padding: 17px 19px 13px;
+}
+
+.studio-card-head {
+  display: flex;
+  min-height: 24px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.studio-card-head h2 {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.studio-card-head > span {
+  color: var(--muted);
+  font-size: 10px;
+  text-align: right;
+}
+
+.studio-trend-total {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-top: 14px;
+}
+
+.studio-trend-total b {
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 650;
+}
+
+.studio-trend-total span {
+  color: var(--sub);
+  font-size: 10px;
+}
+
+.studio-line-chart {
+  height: 124px;
+  margin-top: 14px;
+}
+
+.studio-line-chart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.studio-gridline {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 0.7;
+  vector-effect: non-scaling-stroke;
+}
+
+.studio-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.studio-point {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.studio-chart-empty {
+  display: grid;
+  min-height: 190px;
+  place-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.studio-priority {
+  display: flex;
+  min-height: 292px;
+  flex-direction: column;
+  padding: 18px 19px;
+  border-color: var(--line);
+  background: var(--accent-soft);
+}
+
+.studio-status {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--bad-soft);
+  color: var(--bad) !important;
+  font-size: 10px !important;
+}
+
+.studio-verdict {
+  margin-top: 17px;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.35;
+}
+
+.studio-priority .problem-sub {
+  margin-top: 6px;
+  color: var(--sub);
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.studio-priority .advice-title {
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.studio-priority .advice-detail {
+  margin-top: 5px;
+  color: var(--sub);
+  font-size: 10.5px;
+  line-height: 1.65;
+}
+
+.studio-priority .advice-how {
+  margin-top: 8px;
+  font-size: 10px;
+}
+
+.studio-no-advice {
+  margin-top: 12px;
+  color: var(--sub);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.studio-priority .advice-actions {
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+.studio-priority .btn {
+  min-height: 36px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+.studio-priority .btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
+.studio-bottomrow {
+  align-items: start;
+}
+
+.studio-works {
+  padding: 14px 16px 8px;
+}
+
+.studio-works .tbl {
+  margin-top: 10px;
+}
+
+.studio-works .tbl-head,
+.studio-works .tbl-row {
+  grid-template-columns: minmax(0, 1fr) 82px 88px 118px 40px;
+  gap: 9px;
+}
+
+.studio-works .tbl-head {
+  padding: 8px 5px;
+  font-size: 10px;
+}
+
+.studio-works .tbl-row {
+  min-height: 48px;
+  padding: 8px 5px;
+}
+
+.studio-works .title-text {
+  font-size: 11px;
+}
+
+.studio-works .title-meta,
+.studio-works .flag,
+.studio-works .flag-none,
+.studio-works .go {
+  font-size: 10px;
+}
+
+.studio-aside {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.studio-side-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.studio-mini {
+  display: flex;
+  min-height: 82px;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 14px;
+}
+
+.studio-mini > span {
+  color: var(--sub);
+  font-size: 10px;
+}
+
+.studio-mini > b {
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.studio-mini > small {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.studio-review-link {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr auto;
+  gap: 5px 12px;
+  min-height: 70px;
+  padding: 12px 14px;
+}
+
+.studio-review-link > span:first-child {
+  color: var(--sub);
+  font-size: 10px;
+}
+
+.studio-review-link > b {
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.studio-review-link > span:last-child {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  color: var(--accent);
+}
+
+.studio-search {
+  padding: 14px 15px;
+}
+
+.studio-search-values {
+  display: flex;
+  gap: 22px;
+  margin-top: 13px;
+}
+
+.studio-search-values > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.studio-search-values span {
+  color: var(--sub);
+  font-size: 10px;
+}
+
+.studio-search-values b {
+  color: var(--ink);
+  font-size: 18px;
+}
+
+.studio-search .search-sparks {
+  height: 28px;
+  margin-top: 10px;
+}
+
+.studio-search .search-note {
+  margin-top: 9px;
+  font-size: 10px;
+}
+
+.studio-evidence {
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+
+.studio-evidence .ev-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 10px;
+  background: transparent;
+}
+
+.studio-evidence .ev {
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.studio-evidence .ev-value {
+  font-size: 18px;
+}
+
+.studio-evidence .ev-bench {
+  font-size: 9px;
+}
+
+@media (max-width: 1100px) {
+  .studio-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .studio-mainrow,
+  .studio-bottomrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .studio-aside {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .studio-side-metrics {
+    grid-row: span 2;
+  }
+}
+
+@media (max-width: 700px) {
+  .studio-aside {
+    display: flex;
+  }
+
+  .studio-works .tbl-row {
+    grid-template-columns: minmax(0, 1fr) 64px 64px;
+  }
+
+  .studio-works .tbl-row .ta-r:nth-child(4),
+  .studio-works .tbl-row .go {
     display: none;
   }
 }

@@ -2,6 +2,9 @@ node_modules
 dist
 dist-electron
 release*
+# 版本说明跟着代码走（上面的 release* 本来只挡打包输出）
+!release-notes/
+!release-notes/*.md
 out
 dist-app*
 .old-release

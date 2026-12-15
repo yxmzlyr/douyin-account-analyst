@@ -138,7 +138,7 @@ const stats = computed(() => {
     { label: '赞播比', value: likeRate(), note: '' },
     { label: '2 秒跳出', value: pct(m.exit2s, 1), note: m.exit2s === null ? '次日回填' : '' },
     { label: '5 秒完播', value: pct(m.finish5s, 1), note: m.finish5s === null ? '次日回填' : '' },
-    { label: '完播率', value: pct(m.finishRate, 1), note: m.finishRate === null ? '后台不开放' : '' },
+    { label: '完播率', value: pct(m.finishRate, 1), note: m.finishRate === null ? '未采集' : '' },
     { label: '平均播放', value: m.avgPlaySec === null ? '—' : `${m.avgPlaySec.toFixed(1)}s`, note: m.avgPlaySec === null ? '未采集' : '' },
     { label: '互动率', value: interact(), note: '' }
   ]
@@ -332,7 +332,7 @@ defineExpose({ flush, reset, saveNotes, discardNotes, focusNotes })
                 </div>
 
                 <p v-if="detail.funnel.missing.length" class="missing">
-                  缺少 {{ detail.funnel.missing.join('、') }}。单条整体完播率与封面点击率后台不开放，不估算。
+                  缺少 {{ detail.funnel.missing.join('、') }}。封面点击率后台不开放，不估算；其余缺失项随下一次同步回填。
                 </p>
               </section>
 

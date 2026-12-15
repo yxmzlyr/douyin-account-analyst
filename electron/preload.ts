@@ -6,6 +6,7 @@ const INVOKE_CHANNELS = new Set([
   'video:detail',
   'video:curves',
   'curve:read-shot',
+  'curve:grab-capture',
   'curve:delete-shot',
   'analysis:title-words',
   'export:excel',

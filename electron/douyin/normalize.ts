@@ -7,12 +7,21 @@ import type { AccountInfo, FieldMapEntry, HarvestCapture, Video, VideoMetrics } 
  */
 
 const ID_KEYS = ['aweme_id', 'item_id', 'awemeid', 'itemid', 'group_id']
-const TITLE_KEYS = ['desc', 'title', 'item_title', 'caption', 'share_title']
+/**
+ * work_list 里除了 aweme_list，还有一份创作者口径的 items[]：
+ *   { id, description, create_time, metrics: { completion_rate, completion_rate_5s,
+ *     bounce_rate_2s, avg_view_second, view_count, like_count, ... } }
+ * 完播率（completion_rate）只在这里有，aweme_list 的 statistics 里没有。
+ * 这份的 id 就叫 id，标题叫 description，所以要单独认一次。
+ */
+const TITLE_KEYS = ['desc', 'description', 'title', 'item_title', 'caption', 'share_title']
 const DURATION_KEYS = ['duration', 'duration_ms', 'video_duration', 'item_duration']
 const PUBLISH_KEYS = ['create_time', 'publish_time', 'createtime', 'gmt_create', 'release_time']
 const FOLLOWER_KEYS = ['follower_count', 'followercount', 'mplatform_followers_count', 'fans_count', 'fanscount']
 const NICK_KEYS = ['nickname', 'nick_name', 'name']
 const NESTED = ['statistics', 'stats', 'metrics', 'counts', 'data', 'status']
+/** 比率字段：0 是有效值（完播率 0%），合并时不能当成"没采到"丢掉 */
+const RATE_KEYS = ['exit2s', 'finish5s', 'finishRate', 'coverCtr', 'avgPlaySec']
 
 /**
  * 只有这些接口里的 aweme 才算"我的作品"。
@@ -226,7 +235,13 @@ export function normalizeCaptures(caps: HarvestCapture[], fieldMap: FieldMapEntr
     }
 
     walk(json, (obj) => {
-      const id = pick(flatOf(obj), ID_KEYS)
+      const flat0 = flatOf(obj)
+      let id = pick(flat0, ID_KEYS)
+      // 创作者口径的 items[] 用 id + metrics，只有在带 metrics 容器时才认这个 id，
+      // 免得把 music.id / user.id 这类数字 id 误当成作品
+      if (id === undefined && isObj(obj.metrics) && typeof obj.id === 'string' && /^\d{6,}$/.test(obj.id)) {
+        id = obj.id
+      }
       if (id === undefined) return
       const idStr = String(id)
       if (!/^\d{6,}$/.test(idStr) && !idStr.startsWith('demo-')) return
@@ -264,10 +279,11 @@ export function normalizeCaptures(caps: HarvestCapture[], fieldMap: FieldMapEntr
         collectCount: toNum(pick(flat, k('collectCount', ['collect_count', 'favorite_count']))) ?? 0,
         durationSec: duration ?? 0,
         exit2s: toRate(pick(flat, k('exit2s', ['exit_rate_2s', 'bounce_rate_2s']))),
-        finish5s: toRate(pick(flat, k('finish5s', ['finish_rate_5s', 'play_rate_5s']))),
-        finishRate: toRate(pick(flat, k('finishRate', ['finish_rate', 'complete_rate']))),
+        finish5s: toRate(pick(flat, k('finish5s', ['finish_rate_5s', 'play_rate_5s', 'completion_rate_5s']))),
+        // work_list 的 items[].metrics.completion_rate 就是整体完播率（0–1 的小数字符串）
+        finishRate: toRate(pick(flat, k('finishRate', ['completion_rate', 'finish_rate', 'complete_rate']))),
         coverCtr: toRate(pick(flat, k('coverCtr', ['cover_click_rate', 'click_rate', 'ctr']))),
-        avgPlaySec: toSeconds(pick(flat, k('avgPlaySec', ['avg_play_duration']))),
+        avgPlaySec: toSeconds(pick(flat, k('avgPlaySec', ['avg_play_duration', 'avg_view_second']))),
         retention: null
       }
 
@@ -290,20 +306,22 @@ export function normalizeCaptures(caps: HarvestCapture[], fieldMap: FieldMapEntr
       if (!existing) {
         videos.set(idStr, next)
       } else {
-        // 合并：列表页给累计量，详情页给留存率，两边都要
+        // 合并：列表页给累计量，详情页给留存率，两边都要。
+        // 计数类的 0 代表"这个来源没给"，不覆盖；比率类的 0 是真值（完播率 0% 就是 0%），要覆盖。
+        const merged: VideoMetrics = { ...existing.metrics }
+        for (const [key, value] of Object.entries(next.metrics)) {
+          if (value === null || value === undefined) continue
+          if (value === 0 && !RATE_KEYS.includes(key)) continue
+          ;(merged as unknown as Record<string, unknown>)[key] = value
+        }
+        merged.retention = existing.metrics.retention ?? next.metrics.retention
         videos.set(idStr, {
           ...existing,
           title: existing.title || next.title,
           cover: existing.cover || next.cover,
           tags: existing.tags.length ? existing.tags : next.tags,
           publishAt: existing.publishAt || next.publishAt,
-          metrics: {
-            ...existing.metrics,
-            ...Object.fromEntries(
-              Object.entries(next.metrics).filter(([, v]) => v !== null && v !== 0)
-            ),
-            retention: existing.metrics.retention ?? next.metrics.retention
-          } as VideoMetrics
+          metrics: merged
         })
       }
     })

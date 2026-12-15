@@ -14,7 +14,7 @@ import {
 } from './repo'
 import { appendLog, loadExtraRules, loadSettings, saveSettings, setAiKey } from './store'
 import { clearLogin, hasLogin, openLoginWindow } from './douyin/session'
-import { openCaptureWindow, runSync } from './douyin/sync'
+import { activeCaptureWindow, isProfileBusy, openCaptureWindow, runSync } from './douyin/sync'
 import { exportWorkbook } from './export'
 import { deepCheck } from './ai'
 import { deleteShot, parseCurveShot } from './vision'
@@ -30,6 +30,86 @@ const ALLOWED_SETTINGS: (keyof Settings)[] = [
   'track',
   'ai'
 ]
+
+/**
+ * 在采集窗口里找当前指标对应的走势图，滚到视野中间。
+ * 找的是 canvas / svg 图表本体；关键词只用来说明「优先选哪张」，
+ * 找不到关键词命中的图就退回到面积最大的图表，找不到图表就保持原位。
+ */
+function scrollToChartScript(kind: string): string {
+  return `(() => {
+    try {
+      const KEY = {
+        play: ['播放量', '播放趋势'],
+        exit2s: ['2秒跳出', '2 秒跳出', '跳出率'],
+        finish5s: ['5秒完播', '5 秒完播', '完播率'],
+        retention: ['留存', '观众留存']
+      };
+      const kws = KEY[${JSON.stringify(kind)}] || [];
+      const charts = [...document.querySelectorAll('canvas, svg')].filter((el) => {
+        if (el.tagName === 'SVG' && el.closest('canvas')) return false;
+        const r = el.getBoundingClientRect();
+        return r.width >= 240 && r.height >= 110 && r.width <= 2200;
+      });
+      if (!charts.length) return '';
+      let best = null, bestScore = -Infinity;
+      for (const el of charts) {
+        const r = el.getBoundingClientRect();
+        let text = '';
+        let node = el.parentElement;
+        for (let i = 0; i < 5 && node; i += 1) {
+          text += ' ' + (node.innerText || '').slice(0, 3000);
+          node = node.parentElement;
+        }
+        const hit = kws.some((k) => text.includes(k));
+        const score = r.width * r.height + (hit ? 5e6 : 0);
+        if (score > bestScore) { bestScore = score; best = el; }
+      }
+      if (!best) return '';
+      best.scrollIntoView({ block: 'center', inline: 'center' });
+      return 'ok';
+    } catch (e) { return ''; }
+  })()`
+}
+
+/**
+ * 截采集窗口当前画面（PNG dataURL）。
+ *
+ * 不走 capturePage()：Windows 上对加载了远程页面的隐藏/被遮挡窗口它常抛
+ * UnknownVizError。采集器本身已经用 debugger 协议接了同一个 webContents，
+ * 这里直接复用那条连接发 Page.captureScreenshot；没接就临时接一下再断开。
+ */
+async function capturePagePng(
+  win: BrowserWindow
+): Promise<{ ok: true; dataUrl: string; width: number; height: number } | null> {
+  const wc = win.webContents
+  const dbg = wc.debugger
+  const attachedHere = !dbg.isAttached()
+  if (attachedHere) dbg.attach('1.3')
+  try {
+    const res = (await dbg.sendCommand('Page.captureScreenshot', {
+      format: 'png',
+      fromSurface: true
+    })) as { data?: string }
+    if (!res?.data) return null
+    const buf = Buffer.from(res.data, 'base64')
+    if (buf.length < 24) return null
+    return {
+      ok: true,
+      dataUrl: `data:image/png;base64,${res.data}`,
+      width: buf.readUInt32BE(16),
+      height: buf.readUInt32BE(20)
+    }
+  } finally {
+    if (attachedHere) {
+      try {
+        dbg.detach()
+      } catch {
+        /* 已断开 */
+      }
+    }
+  }
+}
 
 async function profilesWithState(): Promise<Profile[]> {
   const list = listProfiles()
@@ -126,7 +206,14 @@ export function registerIpc(): void {
     const id = `p${Date.now().toString(36)}`
     const count = listProfiles().length + 1
     const profile = createProfile(id, partitionFor(id), `账号 ${count}`)
-    const res = await openLoginWindow(profile)
+    let res: { ok: boolean; reason?: string }
+    try {
+      res = await openLoginWindow(profile)
+    } catch (err) {
+      removeProfile(id)
+      appendLog(`新增账号登录窗启动失败: ${err instanceof Error ? err.message : String(err)}`)
+      return { ok: false, reason: '登录窗口启动失败，请重试', profiles: await profilesWithState() }
+    }
     if (!res.ok) {
       removeProfile(id)
       return { ok: false, reason: res.reason || '未完成登录', profiles: await profilesWithState() }
@@ -158,6 +245,7 @@ export function registerIpc(): void {
     if (profiles.length <= 1) return { ok: false, message: '至少保留一个账号' }
     const target = profiles.find((p) => p.id === id)
     if (!target) return { ok: false, message: '账号不存在' }
+    if (isProfileBusy(id)) return { ok: false, message: '该账号有采集任务正在运行，请完成后再删除' }
     await clearLogin(target).catch(() => undefined)
     removeProfile(id)
     if (loadSettings().activeProfileId === id) {
@@ -196,6 +284,41 @@ export function registerIpc(): void {
     return { ok: true, id: win.id }
   })
 
+  /**
+   * 抓当前深度采集窗口的画面，给「读图取数」当截图用。
+   * 截图前先把目标走势图滚进视野，省得用户手动翻页、截图、再上传。
+   */
+  ipcMain.handle('curve:grab-capture', async (event, req?: { kind?: string }) => {
+    const kind = (['retention', 'play', 'exit2s', 'finish5s'] as const).includes(
+      req?.kind as 'retention'
+    )
+      ? String(req?.kind)
+      : 'retention'
+    const win = activeCaptureWindow(activeProfile().id)
+    if (!win) {
+      return {
+        ok: false,
+        message: '还没有打开的深度采集窗口：先到「数据源」打开深度采集，进到作品的走势图页再点抓取。'
+      }
+    }
+    try {
+      if (win.isMinimized()) win.restore()
+      if (!win.isVisible()) win.show()
+      win.focus()
+      await new Promise((r) => setTimeout(r, 200))
+      await win.webContents.executeJavaScript(scrollToChartScript(kind), true).catch(() => '')
+      await new Promise((r) => setTimeout(r, 400))
+      const image = await capturePagePng(win)
+      // 抓完把焦点还给主窗口，读图结果的提示不会落在采集窗口后面
+      const main = BrowserWindow.fromWebContents(event.sender)
+      if (main && !main.isDestroyed()) main.focus()
+      if (!image) return { ok: false, message: '采集窗口没有可截取的画面，等页面加载完再点一次。' }
+      return image
+    } catch (err) {
+      return { ok: false, message: `抓取采集窗口失败：${err instanceof Error ? err.message : String(err)}` }
+    }
+  })
+
   ipcMain.handle('compliance:text', (_e, text: string) =>
     checkText(String(text ?? ''), loadExtraRules(), loadSettings().track)
   )
@@ -217,6 +340,7 @@ export function registerIpc(): void {
 
   ipcMain.handle('data:clear', () => {
     const profile = activeProfile()
+    if (isProfileBusy(profile.id)) return { ok: false, message: '账号有采集任务正在运行，请完成后再清除数据' }
     clearProfileData(profile.id)
     invalidateCache()
     return { ok: true, videos: countVideos(profile.id) }
@@ -260,10 +384,6 @@ export function registerIpc(): void {
   ipcMain.handle('window:bg', (e, color: string) => {
     BrowserWindow.fromWebContents(e.sender)?.setBackgroundColor(String(color))
     return { ok: true }
-  })
-
-  process.on('unhandledRejection', (reason) => {
-    appendLog(`未捕获的异步异常: ${String(reason)}`)
   })
 }
 

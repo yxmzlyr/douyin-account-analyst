@@ -107,14 +107,23 @@ export function startLocalApi(): { ok: boolean; port: number; message: string } 
       }
       json(res, 404, { ok: false, error: '未知接口' })
     } catch (err) {
-      json(res, 500, { ok: false, error: err instanceof Error ? err.message : String(err) })
+      if (res.destroyed || res.writableEnded) return
+      const status = typeof err === 'object' && err !== null && 'statusCode' in err ? Number(err.statusCode) : 500
+      json(res, status === 413 ? 413 : 500, { ok: false, error: err instanceof Error ? err.message : String(err) })
     }
   }
 
   const tryListen = (port: number, attempt = 0): void => {
+    if (port > 65535) {
+      appendLog('本地接口启动失败: 没有可用端口')
+      return
+    }
     const s = http.createServer(handler)
+    s.requestTimeout = 15_000
+    s.headersTimeout = 10_000
+    s.keepAliveTimeout = 5_000
     s.once('error', (err: NodeJS.ErrnoException) => {
-      if (err.code === 'EADDRINUSE' && attempt < 8) {
+      if (err.code === 'EADDRINUSE' && attempt < 8 && port < 65535) {
         tryListen(port + 1, attempt + 1)
       } else {
         appendLog(`本地接口启动失败: ${err.message}`)
@@ -122,7 +131,13 @@ export function startLocalApi(): { ok: boolean; port: number; message: string } 
     })
     s.listen(port, '127.0.0.1', () => {
       server = s
-      if (port !== basePort) saveSettings({ apiPort: port })
+      if (port !== basePort) {
+        try {
+          saveSettings({ apiPort: port })
+        } catch (err) {
+          appendLog(`本地接口端口保存失败: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      }
       appendLog(`本地接口已启动: http://127.0.0.1:${port}/api/overview`)
     })
   }
@@ -133,19 +148,41 @@ export function startLocalApi(): { ok: boolean; port: number; message: string } 
 
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
+    const contentLength = Number(req.headers['content-length'] ?? 0)
+    if (Number.isFinite(contentLength) && contentLength > 1_000_000) {
+      req.resume()
+      reject(Object.assign(new Error('请求体过大'), { statusCode: 413 }))
+      return
+    }
     const chunks: Buffer[] = []
     let size = 0
+    let settled = false
     req.on('data', (chunk: Buffer) => {
+      if (settled) return
       size += chunk.length
       if (size > 1_000_000) {
-        reject(new Error('请求体过大'))
-        req.destroy()
+        settled = true
+        reject(Object.assign(new Error('请求体过大'), { statusCode: 413 }))
+        req.resume()
         return
       }
       chunks.push(chunk)
     })
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
-    req.on('error', reject)
+    req.on('end', () => {
+      if (settled) return
+      settled = true
+      resolve(Buffer.concat(chunks).toString('utf8'))
+    })
+    req.on('error', (err) => {
+      if (settled) return
+      settled = true
+      reject(err)
+    })
+    req.on('aborted', () => {
+      if (settled) return
+      settled = true
+      reject(new Error('请求未完整发送'))
+    })
   })
 }
 

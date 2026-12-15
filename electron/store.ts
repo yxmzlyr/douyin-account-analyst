@@ -16,31 +16,95 @@ function readJson<T>(file: string, fallback: T): T {
   }
 }
 
-function atomicWrite(file: string, data: string): void {
+function atomicWrite(file: string, data: string | Buffer): void {
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  const tmp = `${file}.tmp`
-  fs.writeFileSync(tmp, data, 'utf8')
-  fs.renameSync(tmp, file)
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`
+  let fd: number | undefined
+  try {
+    fd = fs.openSync(tmp, 'wx')
+    fs.writeFileSync(fd, data)
+    fs.fsyncSync(fd)
+    fs.closeSync(fd)
+    fd = undefined
+    fs.renameSync(tmp, file)
+  } catch (err) {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        /* 保留原始写入错误 */
+      }
+    }
+    try {
+      fs.unlinkSync(tmp)
+    } catch {
+      /* 清理临时文件失败不应覆盖原始错误 */
+    }
+    throw err
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+}
+
+function boundedString(value: unknown, fallback: string, max: number): string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= max ? value.trim() : fallback
+}
+
+function normalizeSettings(value: unknown): Settings {
+  const raw = asRecord(value)
+  const ai = asRecord(raw.ai)
+  const interval = Number(raw.syncIntervalHours)
+  const depth = Number(raw.captureDepth)
+  const port = Number(raw.apiPort)
+  const track = raw.track === 'general' || raw.track === 'printing3d' ? raw.track : DEFAULT_SETTINGS.track
+  let baseUrl = DEFAULT_SETTINGS.ai.baseUrl
+  if (typeof ai.baseUrl === 'string' && ai.baseUrl.length <= 500) {
+    try {
+      const parsed = new URL(ai.baseUrl.trim())
+      const localHttp = parsed.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
+      if ((parsed.protocol === 'https:' || localHttp) && !parsed.username && !parsed.password) {
+        baseUrl = ai.baseUrl.trim().replace(/\/+$/, '')
+      }
+    } catch {
+      /* 非法地址回退到安全默认值 */
+    }
+  }
+  const apiToken = boundedString(raw.apiToken, '', 128)
+  return {
+    ...DEFAULT_SETTINGS,
+    autoCheckUpdate: typeof raw.autoCheckUpdate === 'boolean' ? raw.autoCheckUpdate : DEFAULT_SETTINGS.autoCheckUpdate,
+    autoSyncOnLaunch: typeof raw.autoSyncOnLaunch === 'boolean' ? raw.autoSyncOnLaunch : DEFAULT_SETTINGS.autoSyncOnLaunch,
+    syncIntervalHours: [2, 6, 12, 24].includes(interval) ? interval : DEFAULT_SETTINGS.syncIntervalHours,
+    demoMode: typeof raw.demoMode === 'boolean' ? raw.demoMode : DEFAULT_SETTINGS.demoMode,
+    apiPort: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : DEFAULT_SETTINGS.apiPort,
+    apiToken: /^[a-f0-9]{32,128}$/i.test(apiToken) ? apiToken : '',
+    ai: {
+      enabled: typeof ai.enabled === 'boolean' ? ai.enabled : DEFAULT_SETTINGS.ai.enabled,
+      baseUrl,
+      model: boundedString(ai.model, DEFAULT_SETTINGS.ai.model, 120),
+      visionModel: boundedString(ai.visionModel, DEFAULT_SETTINGS.ai.visionModel, 120),
+      hasKey: typeof ai.hasKey === 'boolean' ? ai.hasKey : DEFAULT_SETTINGS.ai.hasKey
+    },
+    lastSyncAt: Number.isFinite(Number(raw.lastSyncAt)) && Number(raw.lastSyncAt) >= 0 ? Number(raw.lastSyncAt) : 0,
+    lastUpdateCheck: Number.isFinite(Number(raw.lastUpdateCheck)) && Number(raw.lastUpdateCheck) >= 0 ? Number(raw.lastUpdateCheck) : 0,
+    captureDepth: Number.isInteger(depth) && depth >= 1 && depth <= 200 ? depth : DEFAULT_SETTINGS.captureDepth,
+    activeProfileId: boundedString(raw.activeProfileId, DEFAULT_SETTINGS.activeProfileId, 96),
+    track
+  }
 }
 
 export function loadSettings(): Settings {
   if (cached) return cached
-  const raw = readJson<Partial<Settings>>(settingsPath(), {})
-  cached = {
-    ...DEFAULT_SETTINGS,
-    ...raw,
-    // 更新源是构建常量：老配置里的地址不能覆盖它，否则发版后老用户会失联
-    updateFeed: UPDATE_FEED_DEFAULT,
-    ai: { ...DEFAULT_SETTINGS.ai, ...(raw.ai ?? {}) }
-  }
-  if (!cached.apiToken) {
-    cached.apiToken = crypto.randomBytes(16).toString('hex')
-    persist(cached)
-  } else if (raw.updateFeed && raw.updateFeed !== UPDATE_FEED_DEFAULT) {
-    // 把旧地址就地纠正，避免设置文件里留着会误导人的历史值
-    persist(cached)
-  }
-  return cached
+  const raw = readJson<unknown>(settingsPath(), {})
+  const next = normalizeSettings(raw)
+  // 更新源固定在构建配置中，配置文件中的历史地址不能覆盖它。
+  next.updateFeed = UPDATE_FEED_DEFAULT
+  if (!next.apiToken) next.apiToken = crypto.randomBytes(16).toString('hex')
+  if (!fs.existsSync(settingsPath()) || JSON.stringify(raw) !== JSON.stringify(next)) persist(next)
+  cached = next
+  return next
 }
 
 function persist(s: Settings): void {
@@ -48,15 +112,12 @@ function persist(s: Settings): void {
 }
 
 export function saveSettings(patch: Partial<Settings>): Settings {
-  const next: Settings = {
-    ...loadSettings(),
-    ...patch,
-    updateFeed: UPDATE_FEED_DEFAULT,
-    ai: { ...loadSettings().ai, ...(patch.ai ?? {}) }
-  }
+  const current = loadSettings()
+  const next = normalizeSettings({ ...current, ...patch, ai: { ...current.ai, ...(patch.ai ?? {}) } })
+  next.updateFeed = UPDATE_FEED_DEFAULT
   if (!next.apiToken) next.apiToken = crypto.randomBytes(16).toString('hex')
-  cached = next
   persist(next)
+  cached = next
   return next
 }
 

@@ -116,7 +116,7 @@ function applySkin(): void {
   const dark = skin.value === 'pro'
   document.documentElement.dataset.skin = skin.value
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  void api.setWindowBg(dark ? '#171a1e' : skin.value === 'studio' ? '#f2eee9' : '#eff1f4')
+  void api.setWindowBg(dark ? '#171a1e' : skin.value === 'studio' ? '#f6f4f1' : '#eff1f4')
 }
 
 let themeTimer = 0
@@ -719,9 +719,9 @@ onBeforeUnmount(() => {
 }
 
 .app[data-skin='studio'] .deskbar {
-  height: 62px;
-  padding: 0 18px;
-  gap: 11px;
+  height: 68px;
+  padding: 0 28px;
+  gap: 14px;
   background: var(--surface);
 }
 
@@ -746,8 +746,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   flex: 1;
-  gap: 2px;
-  min-width: 180px;
+  gap: 4px;
+  min-width: 220px;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-app-region: no-drag;
@@ -763,8 +763,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 8px;
+  height: 36px;
+  padding: 0 10px;
   border-radius: var(--radius-sm);
   color: var(--sub);
   font-size: 11.5px;
@@ -794,7 +794,7 @@ onBeforeUnmount(() => {
 
 .app[data-skin='studio'] .desk-actions {
   flex: none;
-  gap: 8px;
+  gap: 9px;
 }
 
 .app[data-skin='studio'] .sync-time {
@@ -802,11 +802,11 @@ onBeforeUnmount(() => {
 }
 
 .app[data-skin='studio'] .content-flow {
-  padding: 24px 36px 48px;
+  padding: 28px 40px 42px;
 }
 
 .app[data-skin='studio'] .content-flow > * {
-  max-width: 1320px;
+  max-width: 1300px;
 }
 
 .app[data-skin='pro'] .rail {
