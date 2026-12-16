@@ -16,6 +16,7 @@ import type {
   VideoCurves,
   TitleWordReport
 } from '@shared/types'
+import type { MatrixScoreRow, ScoreSnapshot } from '@shared/core/monthlyScore'
 
 interface Bridge {
   invoke: <T>(channel: string, payload?: unknown) => Promise<T>
@@ -58,6 +59,10 @@ export const api = {
   videoCurves: (id: string) => call<VideoCurves | null>('video:curves', id),
   readShot: (req: ShotParseRequest) => call<ShotParseResult>('curve:read-shot', req),
   grabCapture: (kind: string) => call<GrabResult>('curve:grab-capture', { kind }),
+  scoreGet: (period: string) => call<ScoreSnapshot>('score:get', period),
+  scoreSetManual: (period: string, key: string, value: number | null) =>
+    call<ScoreSnapshot>('score:set-manual', { period, key, value }),
+  scoreMatrix: (period: string) => call<MatrixScoreRow[]>('score:matrix', period),
   deleteShot: (id: number) => call<{ ok: boolean }>('curve:delete-shot', id),
   titleWords: () => call<TitleWordReport>('analysis:title-words'),
   exportExcel: () => call<{ ok: boolean; path?: string; message: string }>('export:excel'),

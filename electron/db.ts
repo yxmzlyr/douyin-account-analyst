@@ -103,6 +103,17 @@ CREATE TABLE IF NOT EXISTS account_metrics (
   series TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_acct_metrics ON account_metrics(profile_id, at DESC);
+
+-- 月度评分的手工补录值：平台面板里拿不到的项（铁粉流量占比、同城粉丝占比、差评率等）
+-- 按 profile + 月份（YYYY-MM）存，同一个月改一次覆盖一次。
+CREATE TABLE IF NOT EXISTS score_manual (
+  profile_id TEXT NOT NULL DEFAULT 'main',
+  period TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value REAL NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (profile_id, period, key)
+);
 `
 
 function hasColumn(database: DatabaseSync, table: string, column: string): boolean {

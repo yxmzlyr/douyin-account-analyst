@@ -336,31 +336,18 @@ select {
   transform: none;
 }
 
-/* 主操作：墨底白字。一屏最多一个。 */
+/* 主操作：强调色底 + 强调色上的字（浅色是白字，深色是深字）。一屏最多一个。 */
 .btn-primary {
-  color: #fffefb;
-  background: var(--accent-ink);
-  border-color: var(--accent-ink);
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .btn-primary:hover {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fffefb;
-}
-
-/* 深色下主操作反过来：暖金底 + 深色字，才在炭灰背景上站得住 */
-[data-theme='dark'] .btn-primary {
   color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-[data-theme='dark'] .btn-primary:hover {
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
-  filter: brightness(1.1);
+  filter: brightness(1.06);
 }
 
 .btn-ghost {

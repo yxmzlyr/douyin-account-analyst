@@ -656,6 +656,39 @@ export function listCaptures(limit = 40): { url: string; at: number; status: num
   }))
 }
 
+/* ---------------- 月度评分：手工补录 ---------------- */
+
+export function getManualScores(profileId: string, period: string): Record<string, number> {
+  const rows = getDb()
+    .prepare('SELECT key, value FROM score_manual WHERE profile_id = ? AND period = ?')
+    .all(profileId, period) as unknown as { key: string; value: number }[]
+  const out: Record<string, number> = {}
+  for (const r of rows) out[r.key] = r.value
+  return out
+}
+
+export function setManualScore(
+  profileId: string,
+  period: string,
+  key: string,
+  value: number | null
+): void {
+  if (value === null || !Number.isFinite(value)) {
+    getDb()
+      .prepare('DELETE FROM score_manual WHERE profile_id = ? AND period = ? AND key = ?')
+      .run(profileId, period, key)
+    return
+  }
+  getDb()
+    .prepare(
+      `INSERT INTO score_manual (profile_id, period, key, value, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(profile_id, period, key)
+       DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    )
+    .run(profileId, period, key, value, Date.now())
+}
+
 export function followerHistorySince(profileId: string, ts: number): { at: number; count: number }[] {
   const rows = getDb()
     .prepare('SELECT at, follower_count FROM follower_history WHERE profile_id = ? AND at >= ? ORDER BY at ASC')
@@ -672,6 +705,7 @@ export function clearProfileData(profileId: string): void {
     db.prepare('DELETE FROM account_metrics WHERE profile_id = ?').run(profileId)
     db.prepare('DELETE FROM sync_runs WHERE profile_id = ?').run(profileId)
     db.prepare('DELETE FROM follower_history WHERE profile_id = ?').run(profileId)
+    db.prepare('DELETE FROM score_manual WHERE profile_id = ?').run(profileId)
     db.prepare(
       `UPDATE profiles SET follower_count = 0, following_count = 0, total_like = 0, last_sync_at = 0 WHERE id = ?`
     ).run(profileId)

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import type { DeepCheckRequest, Profile, Settings, ShotParseRequest } from '@shared/types'
 import { checkText } from '@shared/rules/engine'
-import { activeProfile, getBundle, getTitleWords, getVideoCurves, getVideoDetail, invalidateCache } from './service'
+import { activeProfile, getBundle, getTitleWords, getVideoCurves, getVideoDetail, invalidateCache, scoreMatrix, scoreSnapshot } from './service'
 import {
   clearProfileData,
   countVideos,
@@ -10,7 +10,8 @@ import {
   listCaptures,
   listProfiles,
   listRuns,
-  removeProfile
+  removeProfile,
+  setManualScore
 } from './repo'
 import { appendLog, loadExtraRules, loadSettings, saveSettings, setAiKey } from './store'
 import { clearLogin, hasLogin, openLoginWindow } from './douyin/session'
@@ -157,6 +158,24 @@ export function registerIpc(): void {
     })
   })
   ipcMain.handle('curve:delete-shot', (_e, id: number) => ({ ok: deleteShot(Number(id) || 0) }))
+
+  // 月度评分：自动推导 + 手工补录
+  ipcMain.handle('score:get', (_e, period: string) => {
+    const p = String(period || '').slice(0, 7)
+    return scoreSnapshot(activeProfile(), p)
+  })
+  ipcMain.handle(
+    'score:set-manual',
+    (_e, req: { period?: string; key?: string; value?: number | null }) => {
+      const period = String(req?.period || '').slice(0, 7)
+      const key = String(req?.key || '')
+      const value = typeof req?.value === 'number' && Number.isFinite(req.value) ? req.value : null
+      if (!period || !key) return scoreSnapshot(activeProfile(), period)
+      setManualScore(activeProfile().id, period, key, value)
+      return scoreSnapshot(activeProfile(), period)
+    }
+  )
+  ipcMain.handle('score:matrix', (_e, period: string) => scoreMatrix(String(period || '').slice(0, 7)))
 
   // 开源工具融合：标题用词分析（segmentit 分词）+ Excel 导出（exceljs）
   ipcMain.handle('analysis:title-words', () => getTitleWords())

@@ -26,7 +26,8 @@ import { analyzePositioning } from '@shared/core/positioning'
 import { buildAdvice } from '@shared/core/advisor'
 import { checkCompliance } from '@shared/rules/engine'
 import { buildDemoAccount, buildDemoPanels, buildDemoReview, buildDemoVideos } from '@shared/demo'
-import { countVideos, createProfile, curveStats, followerHistorySince, getAccount, getProfile, latestAccountMetrics, latestReviewScan, listProfiles, listVideos, metricsHistory } from './repo'
+import { countVideos, createProfile, curveStats, followerHistorySince, getAccount, getManualScores, getProfile, latestAccountMetrics, latestReviewScan, listProfiles, listVideos, metricsHistory } from './repo'
+import { computeAccountScore, deriveAccountValues, isScoreKey, type MatrixScoreRow, type ScoreSnapshot } from '@shared/core/monthlyScore'
 import { listShots, shotCounts } from './vision'
 import { loadExtraRules, loadSettings } from './store'
 import { DEFAULT_PROFILE_ID, partitionFor } from './config'
@@ -300,4 +301,52 @@ export function getGateSummary(videos: Video[]) {
 
 export function getProfileById(id: string): Profile | null {
   return getProfile(id)
+}
+
+/* ---------------- 月度评分（评分表口径） ---------------- */
+
+/**
+ * 取一个账号在某个月份的评分输入：自动推导 + 手工补录覆盖。
+ * 自动取数口径见 shared/core/monthlyScore.ts 的 deriveAccountValues。
+ */
+export function scoreSnapshot(profile: Profile, period: string): ScoreSnapshot {
+  const { account, videos, isDemo } = snapshot(profile)
+  const storedPanels = latestAccountMetrics(profile.id)
+  const panels = isDemo ? (storedPanels ?? buildDemoPanels(Date.now())) : storedPanels
+  const review = isDemo
+    ? (latestReviewScan(profile.id) ?? buildDemoReview(Date.now()))
+    : latestReviewScan(profile.id)
+
+  const since = Date.now() - 30 * DAY
+  const hist = followerHistorySince(profile.id, since)
+  const followerGain30 = hist.length >= 2 ? hist[hist.length - 1].count - hist[0].count : null
+
+  const derived = deriveAccountValues({ videos, panels, review, account, followerGain30 })
+  const manual = getManualScores(profile.id, period)
+  const values: Record<string, number | null> = { ...derived.values }
+  for (const [k, v] of Object.entries(manual)) {
+    if (isScoreKey(k) && Number.isFinite(v)) values[k] = v
+  }
+  return { period, profileId: profile.id, derived, manual, values }
+}
+
+/** 矩阵汇总：每个账号按同一套口径算一遍，用来找全矩阵的共性短板 */
+export function scoreMatrix(period: string): MatrixScoreRow[] {
+  return listProfiles().map((p) => {
+    const snap = scoreSnapshot(p, period)
+    const result = computeAccountScore(snap.values as Parameters<typeof computeAccountScore>[0])
+    const w = result.weakest[0]
+    return {
+      profileId: p.id,
+      name: p.name || p.id,
+      total: result.total,
+      max: result.max,
+      rate: result.rate,
+      scaled: result.scaled,
+      grade: result.grade.grade,
+      gradeLabel: result.grade.label,
+      complete: result.complete,
+      weakest: w ? { key: w.def.key, label: w.def.label, rate: w.rate ?? 0 } : null
+    }
+  })
 }

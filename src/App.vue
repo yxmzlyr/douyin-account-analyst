@@ -17,6 +17,7 @@ const NAV = [
   { path: '/videos', label: '作品', icon: 'video' },
   { path: '/curves', label: '曲线', icon: 'curve' },
   { path: '/diagnose', label: '诊断', icon: 'pulse' },
+  { path: '/score', label: '评分', icon: 'score' },
   { path: '/weight', label: '权重', icon: 'weight' },
   { path: '/positioning', label: '定位', icon: 'target' },
   { path: '/compliance', label: '合规', icon: 'shield' },
