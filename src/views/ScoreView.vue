@@ -112,6 +112,8 @@ function sourceText(item: ScoreItem): string {
 
 function beginEdit(item: ScoreItem): void {
   const def = item.def
+  // 从整改清单点「补录 / 修正」时切到明细页签，再滚到对应行
+  tab.value = 'detail'
   editing.value = def.key
   if (item.value === null) {
     editValue.value = ''
@@ -234,6 +236,29 @@ const missingManual = computed(() =>
 )
 
 const dimOf = (key: string) => SCORE_DIMENSIONS.find((d) => d.key === key)
+
+/* ---------------- 分页签 ---------------- */
+
+type ScoreTab = 'overview' | 'detail' | 'advice' | 'videos' | 'matrix' | 'diag'
+
+const tab = ref<ScoreTab>('overview')
+
+const TABS: { key: ScoreTab; label: string }[] = [
+  { key: 'overview', label: '总览' },
+  { key: 'detail', label: '指标明细' },
+  { key: 'advice', label: '整改清单' },
+  { key: 'videos', label: '作品评分' },
+  { key: 'matrix', label: '矩阵汇总' },
+  { key: 'diag', label: '诊断表' }
+]
+
+function tabBadge(key: ScoreTab): string {
+  if (key === 'detail') return missing.value.length ? `缺 ${missing.value.length}` : ''
+  if (key === 'advice') return advice.value.length ? String(advice.value.length) : ''
+  if (key === 'videos') return videoScores.value.length ? String(videoScores.value.length) : ''
+  if (key === 'matrix') return matrix.value.length ? String(matrix.value.length) : ''
+  return ''
+}
 </script>
 
 <template>
@@ -249,8 +274,23 @@ const dimOf = (key: string) => SCORE_DIMENSIONS.find((d) => d.key === key)
       </div>
     </header>
 
-    <!-- 01 · 总分与维度 -->
-    <Panel :padded="true" class="score-card">
+    <nav class="score-tabs" role="tablist" aria-label="评分页签">
+      <button
+        v-for="t in TABS"
+        :key="t.key"
+        class="score-tab"
+        :class="{ on: tab === t.key }"
+        role="tab"
+        :aria-selected="tab === t.key"
+        @click="tab = t.key"
+      >
+        {{ t.label }}
+        <span v-if="tabBadge(t.key)" class="tab-badge">{{ tabBadge(t.key) }}</span>
+      </button>
+    </nav>
+
+    <!-- 总览 · 总分与维度 -->
+    <Panel v-if="tab === 'overview'" :padded="true" class="score-card">
       <div class="score-body">
         <Ring :value="Math.round(result.scaled)" :size="132" label="月度评分" />
         <div class="col gap-2 grow">
@@ -290,7 +330,7 @@ const dimOf = (key: string) => SCORE_DIMENSIONS.find((d) => d.key === key)
     </Panel>
 
     <!-- 02 · 15 项明细 -->
-    <Panel title="02 · 15 项指标明细" desc="按评分表逐项算分；点「补录 / 修正」可改任意一项，清空即恢复自动值">
+    <Panel v-if="tab === 'detail'" title="15 项指标明细" desc="按评分表逐项算分；点「补录 / 修正」可改任意一项，清空即恢复自动值">
       <div class="tbl-wrap">
         <table class="score-tbl">
           <thead>
@@ -367,7 +407,7 @@ const dimOf = (key: string) => SCORE_DIMENSIONS.find((d) => d.key === key)
     </Panel>
 
     <!-- 03 · 整改清单 -->
-    <Panel title="03 · 整改清单" desc="按失分从大到小排：低于合格线的排最前，动作取自《指标优化方法》">
+    <Panel v-if="tab === 'advice'" title="整改清单" desc="按失分从大到小排：低于合格线的排最前，动作取自《指标优化方法》">
       <div v-if="advice.length" class="advice-list">
         <article v-for="a in advice" :key="a.key" class="advice-card">
           <div class="row-between advice-head">
@@ -396,7 +436,7 @@ const dimOf = (key: string) => SCORE_DIMENSIONS.find((d) => d.key === key)
     </Panel>
 
     <!-- 04 · 作品评分 -->
-    <Panel title="04 · 作品评分" desc="把评分表里能落到单条作品的 6 项（5 秒留存、完播、点赞、评论、收藏、转发）按同一套分数线打分，折算成百分制；分数低的排前面">
+    <Panel v-if="tab === 'videos'" title="作品评分" desc="把评分表里能落到单条作品的 6 项（5 秒留存、完播、点赞、评论、收藏、转发）按同一套分数线打分，折算成百分制；分数低的排前面">
       <div v-if="videoShown.length" class="tbl-wrap">
         <table class="score-tbl video-tbl">
           <thead>
@@ -446,7 +486,7 @@ const dimOf = (key: string) => SCORE_DIMENSIONS.find((d) => d.key === key)
     </Panel>
 
     <!-- 05 · 矩阵汇总 -->
-    <Panel title="05 · 矩阵汇总" desc="每个账号按同一套口径算一遍，得分率低 + 达标率低的指标就是下个月全矩阵统一整改的重点">
+    <Panel v-if="tab === 'matrix'" title="矩阵汇总" desc="每个账号按同一套口径算一遍，得分率低 + 达标率低的指标就是下个月全矩阵统一整改的重点">
       <div v-if="matrix.length" class="tbl-wrap">
         <table class="score-tbl matrix-tbl">
           <thead>
@@ -481,7 +521,7 @@ const dimOf = (key: string) => SCORE_DIMENSIONS.find((d) => d.key === key)
     </Panel>
 
     <!-- 06 · 复盘诊断表 -->
-    <Panel title="06 · 复盘诊断表" desc="后台现象 → 优先排查 → 直接动作 → 验证方式（《指标优化方法》第 5 页）">
+    <Panel v-if="tab === 'diag'" title="复盘诊断表" desc="后台现象 → 优先排查 → 直接动作 → 验证方式（《指标优化方法》第 5 页）">
       <div class="tbl-wrap">
         <table class="score-tbl diag-tbl">
           <thead>
@@ -512,6 +552,60 @@ const dimOf = (key: string) => SCORE_DIMENSIONS.find((d) => d.key === key)
   flex-direction: column;
   gap: 16px;
   padding-bottom: 24px;
+}
+
+/* ---- 页签 ---- */
+.score-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.score-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background 0.16s var(--ease, ease), color 0.16s var(--ease, ease);
+}
+
+.score-tab:hover {
+  color: var(--ink);
+}
+
+.score-tab.on {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.tab-badge {
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 17px;
+}
+
+.score-tab.on .tab-badge {
+  background: var(--accent-soft);
+  color: var(--on-accent-soft);
 }
 
 .page-head .kicker {

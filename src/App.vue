@@ -217,7 +217,14 @@ onBeforeUnmount(() => {
         </RouterLink>
       </nav>
       <div class="rail-foot">
-        <span class="rail-avatar" :title="currentProfile?.name ?? '未连接账号'">{{ initial(currentProfile?.name) }}</span>
+        <span
+          class="rail-avatar"
+          :class="{ off: !currentProfile?.loggedIn }"
+          :title="currentProfile?.name ?? '未连接账号'"
+        >
+          <img v-if="currentProfile?.avatar" :src="currentProfile.avatar" alt="" />
+          <span v-else>{{ initial(currentProfile?.name) }}</span>
+        </span>
       </div>
     </aside>
 
@@ -279,7 +286,10 @@ onBeforeUnmount(() => {
 
           <div class="account-wrap">
             <button class="account-pill" :class="{ busy: appState.switching || appState.adding }" @click.stop="menuOpen = !menuOpen">
-              <span class="pill-avatar">{{ initial(currentProfile?.name) }}</span>
+              <span class="pill-avatar">
+                <img v-if="currentProfile?.avatar" :src="currentProfile.avatar" alt="" />
+                <template v-else>{{ initial(currentProfile?.name) }}</template>
+              </span>
               <span class="pill-name truncate">{{ currentProfile?.name ?? '未连接账号' }}</span>
               <span class="pill-dot" :class="{ on: currentProfile?.loggedIn }" />
               <Icon name="chevron" :size="12" class="pill-chev" />
@@ -295,7 +305,10 @@ onBeforeUnmount(() => {
                   :class="{ active: p.id === currentProfile?.id }"
                   @click="pickProfile(p.id)"
                 >
-                  <span class="menu-avatar" :class="{ off: !p.loggedIn }">{{ initial(p.name) }}</span>
+                  <span class="menu-avatar" :class="{ off: !p.loggedIn }">
+                    <img v-if="p.avatar" :src="p.avatar" alt="" />
+                    <template v-else>{{ initial(p.name) }}</template>
+                  </span>
                   <span class="col grow gap-1">
                     <span class="t-body truncate">{{ p.name }}</span>
                     <span class="t-tiny">{{ p.videoCount }} 条作品 · {{ p.loggedIn ? '已登录' : '未登录' }}</span>
@@ -447,7 +460,7 @@ onBeforeUnmount(() => {
 .rail-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
   width: 100%;
   /* 条目变多以后，窗口高度不够时导航自己滚，不能把底部的主题键挤出屏幕 */
   min-height: 0;
@@ -469,9 +482,9 @@ onBeforeUnmount(() => {
   flex-direction: row;
   align-items: center;
   gap: 10px;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius);
   font-size: 13.5px;
   color: var(--ink-2);
   transition: color 0.16s var(--ease), background 0.16s var(--ease);
@@ -479,17 +492,31 @@ onBeforeUnmount(() => {
 
 .rail-item:hover {
   color: var(--ink);
-  background: rgba(31, 30, 29, 0.04);
+  background: var(--surface);
 }
 
+/* 当前所在板块：暖色底 + 左侧竖条 + 加粗，一眼能看出点在哪 */
 .rail-item.active {
   color: var(--ink);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
+  background: var(--accent-soft);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.rail-item.active :deep(svg) {
+  color: var(--on-accent-soft);
 }
 
 .rail-item.active::before {
-  display: none;
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: translateY(-50%);
+  content: '';
 }
 
 .rail-foot {
@@ -502,16 +529,32 @@ onBeforeUnmount(() => {
   gap: 10px;
 }
 
+/* 账号头像圆框：有头像图就显示图，没有就退回名字首字 */
 .rail-avatar {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  overflow: hidden;
   border-radius: 50%;
-  font-size: 11px;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--ink-2);
-  background: var(--surface-3);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 0 0 2px var(--surface-3);
+}
+
+.rail-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rail-avatar.off {
+  opacity: 0.55;
 }
 
 /* ---------- 深色：顶部状态栏 ---------- */
@@ -779,6 +822,7 @@ onBeforeUnmount(() => {
 
 .app[data-skin='studio'] .top-nav > a.active {
   color: var(--ink);
+  background: var(--accent-soft);
   font-weight: 600;
 }
 
@@ -958,10 +1002,19 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 23px;
   height: 23px;
-  border-radius: var(--radius-sm);
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
   font-size: 10.5px;
   color: var(--ink-2);
   background: var(--surface-3);
+}
+
+.pill-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .pill-name {
@@ -1025,10 +1078,18 @@ onBeforeUnmount(() => {
   width: 26px;
   height: 26px;
   flex: none;
-  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border-radius: 50%;
   font-size: 11px;
   background: var(--accent-soft);
   color: var(--on-accent-soft);
+}
+
+.menu-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .menu-avatar.off {

@@ -8,7 +8,6 @@ import { num } from '../utils/format'
 import Panel from '../components/Panel.vue'
 import Icon from '../components/Icon.vue'
 import Empty from '../components/Empty.vue'
-import ReadingOrder from '../components/ReadingOrder.vue'
 
 /** 你自己的标题用词规律（segmentit 分词，主进程算完传过来） */
 const words = ref<TitleWordReport | null>(null)
@@ -45,21 +44,91 @@ const methodCards = [
   { title: '用账号自己的基线', text: '每个账号的常态不同。作品页的爆款分级、统计位置和播放预期，都只和你自己的历史作品比。' },
   { title: '每次只改一个变量', text: '标题、封面、开头不要一起换。一次只动一个入口，下一次同步对比，才能知道到底是哪一步起作用。' }
 ]
+
+/* ---------------- 分类页签 ---------------- */
+
+type KbTab = 'cards' | 'terms' | 'words' | 'method'
+
+const tab = ref<KbTab>('cards')
+
+const TABS: { key: KbTab; label: string }[] = [
+  { key: 'cards', label: '知识卡片' },
+  { key: 'terms', label: '说人话' },
+  { key: 'words', label: '你的规律' },
+  { key: 'method', label: '判断方法' }
+]
+
+function tabCount(key: KbTab): number {
+  if (key === 'cards') return KNOWLEDGE_CARDS.length
+  if (key === 'terms') return PLAIN_TERMS.length
+  if (key === 'words') return words.value?.stats?.length ?? 0
+  return methodCards.length
+}
 </script>
 
 <template>
   <div class="kb">
-    <ReadingOrder
-      :steps="[
-        { label: '先看术语', hint: '后台和教程里的词，先按这里的大白话理解' },
-        { label: '再看你自己的规律', hint: '从你高播放标题里跑出来的词，比通用模板可信' },
-        { label: '最后按问题查卡片', hint: '搜「2 秒」「收藏」「限流」，不要从头读到尾' }
-      ]"
-      note="当工具书查"
-    />
+    <nav class="kb-tabs" role="tablist" aria-label="知识库分类">
+      <button
+        v-for="t in TABS"
+        :key="t.key"
+        class="kb-tab"
+        :class="{ on: tab === t.key }"
+        role="tab"
+        :aria-selected="tab === t.key"
+        @click="tab = t.key"
+      >
+        {{ t.label }}
+        <span class="count num">{{ tabCount(t.key) }}</span>
+      </button>
+    </nav>
 
-    <!-- 先说人话：把后台和教程里那些词翻成人能听懂的一句 -->
-    <Panel :padded="false" class="plain-card">
+    <!-- 知识卡片：搜索 + 分组筛选 + 卡片 -->
+    <template v-if="tab === 'cards'">
+      <Panel :padded="false" class="toolbar-card">
+        <div class="toolbar">
+          <div class="chips">
+            <button
+              v-for="g in groups"
+              :key="g"
+              class="chip"
+              :class="{ on: group === g }"
+              @click="group = g"
+            >
+              {{ g }}
+              <span class="count num">{{ g === '全部' ? KNOWLEDGE_CARDS.length : counts.get(g) }}</span>
+            </button>
+          </div>
+          <span class="search">
+            <Icon name="search" :size="14" />
+            <input v-model="query" class="field search-field" placeholder="搜索：完播 / 导流 / 标签 / 投流" />
+          </span>
+        </div>
+      </Panel>
+
+      <div v-if="filtered.length" class="grid">
+        <article v-for="c in filtered" :key="c.id" class="card card-pad kcard card-hover">
+          <div class="row-between head">
+            <span class="t-tiny">{{ c.group }}</span>
+            <span class="tag tag-accent">{{ c.metric }}</span>
+          </div>
+          <h3 class="k-title">{{ c.title }}</h3>
+          <p class="insight">{{ c.insight }}</p>
+          <p class="t-body detail">{{ c.detail }}</p>
+          <div class="action">
+            <Icon name="spark" :size="13" />
+            <span class="t-sub">{{ c.action }}</span>
+          </div>
+          <div class="row wrap gap-2 tags">
+            <span v-for="t in c.tags" :key="t" class="tag">#{{ t }}</span>
+          </div>
+        </article>
+      </div>
+      <Empty v-else icon="book" title="没有匹配的知识卡片" desc="换个关键词试试，比如“2 秒”“收藏”“限流”" />
+    </template>
+
+    <!-- 说人话：把后台和教程里那些词翻成人能听懂的一句 -->
+    <Panel v-if="tab === 'terms'" :padded="false" class="plain-card">
       <div class="plain">
         <div class="plain-head">
           <span class="plain-kicker">说人话</span>
@@ -75,7 +144,7 @@ const methodCards = [
     </Panel>
 
     <!-- 你自己的规律：知识卡片是别人总结的，这里是从你的高播放标题里跑出来的 -->
-    <Panel v-if="words?.stats?.length" :padded="false" class="plain-card">
+    <Panel v-if="tab === 'words' && words?.stats?.length" :padded="false" class="plain-card">
       <div class="plain">
         <div class="plain-head">
           <span class="plain-kicker">你自己的规律</span>
@@ -95,8 +164,14 @@ const methodCards = [
         <p class="t-tiny word-note">这是从你账号自己的作品里算出来的，不是通用模板。下一条标题优先考虑用上这些词。</p>
       </div>
     </Panel>
+    <Empty
+      v-else-if="tab === 'words'"
+      icon="book"
+      title="还没有足够的标题样本"
+      desc="同步更多作品后，这里会列出你高播放标题里反复出现的词"
+    />
 
-    <Panel :padded="false" class="plain-card method-card">
+    <Panel v-if="tab === 'method'" :padded="false" class="plain-card method-card">
       <div class="plain">
         <div class="plain-head">
           <span class="plain-kicker">这套工具怎么判断</span>
@@ -113,47 +188,6 @@ const methodCards = [
         </div>
       </div>
     </Panel>
-
-    <Panel :padded="false" class="toolbar-card">
-      <div class="toolbar">
-        <div class="chips">
-          <button
-            v-for="g in groups"
-            :key="g"
-            class="chip"
-            :class="{ on: group === g }"
-            @click="group = g"
-          >
-            {{ g }}
-            <span class="count num">{{ g === '全部' ? KNOWLEDGE_CARDS.length : counts.get(g) }}</span>
-          </button>
-        </div>
-        <span class="search">
-          <Icon name="search" :size="14" />
-          <input v-model="query" class="field search-field" placeholder="搜索：完播 / 导流 / 标签 / 投流" />
-        </span>
-      </div>
-    </Panel>
-
-    <div v-if="filtered.length" class="grid">
-      <article v-for="c in filtered" :key="c.id" class="card card-pad kcard card-hover">
-        <div class="row-between head">
-          <span class="t-tiny">{{ c.group }}</span>
-          <span class="tag tag-accent">{{ c.metric }}</span>
-        </div>
-        <h3 class="k-title">{{ c.title }}</h3>
-        <p class="insight">{{ c.insight }}</p>
-        <p class="t-body detail">{{ c.detail }}</p>
-        <div class="action">
-          <Icon name="spark" :size="13" />
-          <span class="t-sub">{{ c.action }}</span>
-        </div>
-        <div class="row wrap gap-2 tags">
-          <span v-for="t in c.tags" :key="t" class="tag">#{{ t }}</span>
-        </div>
-      </article>
-    </div>
-    <Empty v-else icon="book" title="没有匹配的知识卡片" desc="换个关键词试试，比如“2 秒”“收藏”“限流”" />
   </div>
 </template>
 
@@ -162,6 +196,49 @@ const methodCards = [
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+/* ---------- 分类页签 ---------- */
+.kb-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.kb-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background 0.16s var(--ease), color 0.16s var(--ease);
+}
+
+.kb-tab:hover {
+  color: var(--ink);
+}
+
+.kb-tab.on {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.kb-tab.on .count {
+  opacity: 0.85;
 }
 
 /* ---------- 说人话 ---------- */
