@@ -325,6 +325,37 @@ export function normalizeCaptures(caps: HarvestCapture[], fieldMap: FieldMapEntr
         })
       }
     })
+
+    // work_list 的 aweme_list 与 items 一一对应，但 items[].id 是 number：
+    // int64 超过 2^53 会被 JSON.parse 截断（尾数变成 0），跟 aweme_id 对不上。
+    // 之前只认 typeof id === 'string' 的 items[]，翻页拿到的 number id 全被丢掉，
+    // 于是除首页外，完播率（completion_rate）一直是空的。
+    // 这里按同一页内的顺序配对（同一页里 create_time、description 都对得上）。
+    if (isObj(json) && Array.isArray((json as Obj).aweme_list) && Array.isArray((json as Obj).items)) {
+      const awemeList = (json as Obj).aweme_list as unknown[]
+      const items = (json as Obj).items as unknown[]
+      const n = Math.min(awemeList.length, items.length)
+      for (let i = 0; i < n; i += 1) {
+        const a = awemeList[i]
+        const it = items[i]
+        if (!isObj(a) || !isObj(it)) continue
+        const aid = String(pick(flatOf(a), ID_KEYS) ?? '')
+        const v = videos.get(aid)
+        if (!aid || !v) continue
+        const flatIt = flatOf(it)
+        // 只补比率类（items[].metrics）；计数仍以 aweme_list 的 statistics 为准
+        const patch: Partial<VideoMetrics> = {
+          exit2s: toRate(pick(flatIt, k('exit2s', ['exit_rate_2s', 'bounce_rate_2s']))),
+          finish5s: toRate(pick(flatIt, k('finish5s', ['finish_rate_5s', 'play_rate_5s', 'completion_rate_5s']))),
+          finishRate: toRate(pick(flatIt, k('finishRate', ['completion_rate', 'finish_rate', 'complete_rate']))),
+          avgPlaySec: toSeconds(pick(flatIt, k('avgPlaySec', ['avg_play_duration', 'avg_view_second'])))
+        }
+        for (const [key, value] of Object.entries(patch)) {
+          if (value === null || value === undefined) continue
+          ;(v.metrics as unknown as Record<string, unknown>)[key] = value
+        }
+      }
+    }
   }
 
   return {
