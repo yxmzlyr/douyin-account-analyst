@@ -220,8 +220,9 @@ export async function checkForUpdates(manual: boolean): Promise<{ status: Update
 
 export function installUpdate(): void {
   if (last.status !== 'downloaded') return
-  // 走向导安装，不用静默模式：
-  // 静默安装（/S）在部分机器上会卡在安装器初始化阶段，界面没有任何反应，
-  // 用户只能看到应用自己关掉、然后什么都没发生。向导模式能看见进度和报错。
-  setImmediate(() => autoUpdater.quitAndInstall(false, true))
+  // 静默安装（/S）：辅助安装器的向导页在 --updated 时仍会停在「为哪位用户安装」，
+  // 窗口又容易被别的应用挡在后面，用户看到的就是点了没反应。
+  // 静默模式直接装完并重启应用；安装器脚本（build/installer.nsh 的 preInit）也给
+  // 旧版应用传下来的向导式参数兜了底。
+  setImmediate(() => autoUpdater.quitAndInstall(true, true))
 }

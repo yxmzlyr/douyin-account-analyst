@@ -34,6 +34,32 @@
 
 ; 安装器一启动就清场，不等用户点完向导。
 ; 这样即使安装中途应用被重新拉起，也不会撞上「无法关闭」。
+; 自动更新时安装器会带 --updated 启动。辅助安装器（oneClick: false）即使带了这个参数，
+; 仍会停在第一页「为哪位用户安装该应用？」等用户点下一步——0.12.2 及更早的应用传的是
+; --updated --force-run（向导模式，没有 /S），用户常常看不到这个窗口，就表现为点了
+; 「重启并安装」毫无反应。
+;
+; 这里在 .onInit 最开始（建单实例互斥量、改注册表之前）把安装器自己用 /S 重跑一次再退出：
+; 静默模式不显示任何向导页，装完由 --force-run 直接重启应用。参数用 GetParameters 原样带上，
+; 避免丢掉 --package-file 之类的附加参数。
+!macro preInit
+  ${if} ${isUpdated}
+  ${andIfNot} ${Silent}
+    !insertmacro AA_TRACE "== preInit: updated & not silent -> relaunch with /S =="
+    ${GetParameters} $R0
+    Exec '"$EXEPATH" /S $R0'
+    Quit
+  ${endif}
+!macroend
+
+; 兜底：万一上面的重跑没能起来，回落到向导流程时，更新也不要在「安装选项」页停住，
+; 直接按仅当前用户继续。
+!macro customInstallMode
+  ${if} ${isUpdated}
+    StrCpy $isForceCurrentInstall "1"
+  ${endif}
+!macroend
+
 !macro customInit
   !insertmacro AA_TRACE "== customInit =="
   !insertmacro AA_KILL_APP
