@@ -249,48 +249,30 @@ export async function captureAll(win: BrowserWindow, outDir: string): Promise<vo
   await wait(700)
   fs.writeFileSync(path.join(outDir, '22-narrow-overview.png'), (await win.webContents.capturePage()).toPNG())
 
-  // 三套皮肤都走顶栏的真实选择器，确认布局与页面组件能一起切换。
+  // 六套便当配色都走顶栏的真实选择器截一张概览，确认换色作用于整个外壳。
   win.setSize(1440, 920)
   await wait(500)
   const originalSkin = await win.webContents
-    .executeJavaScript(`document.documentElement.dataset.skin || 'studio'`)
-    .catch(() => 'studio')
-  const captureSkinRoute = async (skin: 'modern' | 'studio' | 'pro', route: string, name: string): Promise<void> => {
+    .executeJavaScript(`localStorage.getItem('aa.skin.v2') || 'bento-lemon'`)
+    .catch(() => 'bento-lemon')
+  win.webContents.send('navigate', '/')
+  await wait(800)
+  for (const tone of ['lemon', 'mint', 'berry', 'caramel', 'glacier', 'midnight'] as const) {
     await win.webContents.executeJavaScript(`(() => {
       const select = document.querySelector('.skin-control select')
       if (!select) return false
-      select.value = ${JSON.stringify(skin)}
+      select.value = 'bento-${tone}'
       select.dispatchEvent(new Event('change', { bubbles: true }))
       return true
     })()`)
-    await wait(700)
-    win.webContents.send('navigate', route)
-    await wait(route === '/videos' ? 1100 : 850)
-    if (route === '/videos') {
-      await win.webContents.executeJavaScript(`(() => {
-        const all = [...document.querySelectorAll('.seg-btn')].find((b) => b.textContent.trim().startsWith('全部'))
-        all?.click()
-        document.querySelector('.list-pane .item')?.click()
-      })()`)
-      await wait(800)
-    }
-    fs.writeFileSync(path.join(outDir, name), (await win.webContents.capturePage()).toPNG())
+    await wait(900)
+    fs.writeFileSync(path.join(outDir, `31-palette-${tone}-dashboard.png`), (await win.webContents.capturePage()).toPNG())
   }
-
-  for (const skin of ['modern', 'studio', 'pro'] as const) {
-    const prefix = skin === 'modern' ? '30-modern' : skin === 'studio' ? '33-studio' : '36-pro'
-    await captureSkinRoute(skin, '/', `${prefix}-dashboard.png`)
-    await captureSkinRoute(skin, '/videos', `${prefix}-videos.png`)
-    await captureSkinRoute(skin, '/compliance', `${prefix}-compliance.png`)
-  }
-
-  if (originalSkin === 'modern' || originalSkin === 'studio' || originalSkin === 'pro') {
-    await win.webContents.executeJavaScript(`(() => {
-      const select = document.querySelector('.skin-control select')
-      if (!select) return
-      select.value = ${JSON.stringify(originalSkin)}
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })()`)
-    await wait(700)
-  }
+  await win.webContents.executeJavaScript(`(() => {
+    const select = document.querySelector('.skin-control select')
+    if (!select) return
+    select.value = ${JSON.stringify(originalSkin)}
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+  await wait(700)
 }

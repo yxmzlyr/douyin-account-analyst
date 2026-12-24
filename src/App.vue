@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Icon from './components/Icon.vue'
 import { api } from './api'
 import { addProfile, appState, bootstrap, login, notify, refresh, refreshMeta, runSync, switchProfile } from './composables/useApp'
+import { SKIN_GROUPS, applySkinDom, isSkin, setSkin, skin, skinBase } from './state/skin'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,31 +26,18 @@ const NAV = [
   { path: '/connect', label: '数据源', icon: 'plug' },
   { path: '/settings', label: '设置', icon: 'sliders' }
 ]
-const TOP_NAV = NAV.filter((item) => ['/', '/videos', '/curves', '/diagnose', '/compliance'].includes(item.path))
-const MORE_NAV = NAV.filter((item) => !TOP_NAV.includes(item))
+const isBento = computed(() => skinBase(skin.value) === 'bento')
+
+/** 便当花园的顶栏常驻：概览 / 作品 / 曲线 / 诊断 / 评分，其余进「更多」 */
+const TOP_NAV = computed(() =>
+  NAV.filter((item) => ['/', '/videos', '/curves', '/diagnose', '/score'].includes(item.path))
+)
+const MORE_NAV = computed(() => NAV.filter((item) => !TOP_NAV.value.includes(item)))
 
 const isDemo = computed(() => appState.bundle?.isDemo ?? false)
 
-type Skin = 'modern' | 'studio' | 'pro'
-
-const SKIN_KEY = 'aa.skin'
-const SKINS: { id: Skin; label: string }[] = [
-  { id: 'modern', label: '现代浅色' },
-  { id: 'studio', label: '工作室' },
-  { id: 'pro', label: '专业深色' }
-]
-
-function isSkin(value: string): value is Skin {
-  return SKINS.some((skin) => skin.id === value)
-}
-
-function readSkin(): Skin {
-  const stored = localStorage.getItem(SKIN_KEY)
-  return stored && isSkin(stored) ? stored : 'studio'
-}
-
-const skin = ref<Skin>(readSkin())
 const isDesk = computed(() => route.name === 'videos')
+const isBentoDashboard = computed(() => isBento.value && route.name === 'dashboard')
 const title = computed(() => (route.meta.title as string) ?? '概览')
 const desc = computed(() => (route.meta.desc as string) ?? '')
 
@@ -113,25 +101,6 @@ async function doUpdateCheck(): Promise<void> {
   notify(res.message)
 }
 
-function applySkin(): void {
-  const dark = skin.value === 'pro'
-  document.documentElement.dataset.skin = skin.value
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  void api.setWindowBg(dark ? '#171a1e' : skin.value === 'studio' ? '#f6f4f1' : '#eff1f4')
-}
-
-let themeTimer = 0
-function setSkin(next: Skin): void {
-  if (next === skin.value) return
-  const root = document.documentElement
-  root.classList.add('theme-switching')
-  window.clearTimeout(themeTimer)
-  themeTimer = window.setTimeout(() => root.classList.remove('theme-switching'), 240)
-  skin.value = next
-  localStorage.setItem(SKIN_KEY, next)
-  applySkin()
-}
-
 function onSkinChange(event: Event): void {
   const value = (event.target as HTMLSelectElement).value
   if (isSkin(value)) setSkin(value)
@@ -162,7 +131,7 @@ function onBarDblClick(e: MouseEvent): void {
 }
 
 /* 首帧之前就应用完整皮肤，避免先画出默认配色再切换。 */
-applySkin()
+applySkinDom(skin.value)
 
 onMounted(async () => {
   api.onNav?.((path) => router.push(path))
@@ -185,13 +154,12 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  window.clearTimeout(themeTimer)
   offWindowMax?.()
 })
 </script>
 
 <template>
-  <div class="app" data-layout="desk" :data-skin="skin">
+  <div class="app" data-layout="desk" :data-skin="skinBase(skin)">
     <!-- 窄导航栏：全站一致，顺序与名称不随页面变化 -->
     <aside class="rail">
       <RouterLink to="/" class="rail-brand" title="账号分析工作台">
@@ -242,8 +210,9 @@ onBeforeUnmount(() => {
             <rect x="13.9" y="21.1" width="4.2" height="5.4" rx="1.4" fill="var(--accent-ink)" />
           </svg>
           <span>账号分析</span>
+          <span v-if="isBento" class="bento-ver">BENTO</span>
         </RouterLink>
-        <nav v-if="skin === 'studio'" class="top-nav" aria-label="主导航">
+        <nav v-if="isBento" class="top-nav" aria-label="主导航">
           <RouterLink
             v-for="item in TOP_NAV"
             :key="item.path"
@@ -277,7 +246,9 @@ onBeforeUnmount(() => {
           <label class="skin-control" title="切换界面皮肤">
             <Icon name="sliders" :size="13" />
             <select aria-label="界面皮肤" :value="skin" @change="onSkinChange">
-              <option v-for="option in SKINS" :key="option.id" :value="option.id">{{ option.label }}</option>
+              <optgroup v-for="group in SKIN_GROUPS" :key="group.label" :label="group.label">
+                <option v-for="option in group.items" :key="option.id" :value="option.id">{{ option.label }}</option>
+              </optgroup>
             </select>
           </label>
           <RouterLink v-if="isDemo" to="/connect" class="demo-chip" title="连接账号后自动切换为真实数据">
@@ -365,7 +336,7 @@ onBeforeUnmount(() => {
         <button v-else-if="update.status !== 'checking'" class="btn btn-sm btn-ghost" @click="doUpdateCheck">检查更新</button>
       </div>
 
-      <main class="content" :class="isDesk ? 'content-fixed' : 'content-flow'">
+      <main class="content" :class="[isDesk ? 'content-fixed' : 'content-flow', { 'content-bento': isBentoDashboard }]">
         <div v-if="appState.loading" class="loading">
           <div class="skeleton" style="height: 96px; border-radius: 8px" />
           <div class="skeleton" style="height: 220px; border-radius: 8px" />
@@ -748,190 +719,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-/* ---------- Skin layouts ---------- */
-.app[data-skin='modern'] .rail {
-  background: var(--surface);
-  border-right: 1px solid var(--line);
-}
-
-.app[data-skin='studio'] {
-  flex-direction: column;
-}
-
-.app[data-skin='studio'] .rail {
-  display: none;
-}
-
-.app[data-skin='studio'] .deskbar {
-  height: 68px;
-  padding: 0 28px;
-  gap: 14px;
-  background: var(--surface);
-}
-
-.app[data-skin='studio'] .desk-crumb {
-  display: none;
-}
-
-.app[data-skin='studio'] .desk-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-  -webkit-app-region: no-drag;
-}
-
-.app[data-skin='studio'] .top-nav {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  gap: 4px;
-  min-width: 220px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-app-region: no-drag;
-}
-
-.app[data-skin='studio'] .top-nav::-webkit-scrollbar {
-  display: none;
-}
-
-.app[data-skin='studio'] .top-nav > a {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  color: var(--sub);
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-
-.app[data-skin='studio'] .top-nav > a:hover {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-
-.app[data-skin='studio'] .top-nav > a.active {
-  color: var(--ink);
-  background: var(--accent-soft);
-  font-weight: 600;
-}
-
-.app[data-skin='studio'] .top-nav > a.active::after {
-  position: absolute;
-  right: 9px;
-  bottom: -8px;
-  left: 9px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  content: '';
-}
-
-.app[data-skin='studio'] .desk-actions {
-  flex: none;
-  gap: 9px;
-}
-
-.app[data-skin='studio'] .sync-time {
-  display: none;
-}
-
-.app[data-skin='studio'] .content-flow {
-  padding: 28px 40px 42px;
-}
-
-.app[data-skin='studio'] .content-flow > * {
-  max-width: 1300px;
-}
-
-.app[data-skin='pro'] .rail {
-  width: 72px;
-  align-items: center;
-  padding: 12px 7px;
-  background: var(--surface);
-  border-right: 1px solid var(--line);
-}
-
-.app[data-skin='pro'] .rail-brand {
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  margin: 0 auto 16px;
-  padding: 0;
-}
-
-.app[data-skin='pro'] .rail-brand .bn {
-  display: none;
-}
-
-.app[data-skin='pro'] .rail-nav {
-  align-items: center;
-  gap: 5px;
-}
-
-.app[data-skin='pro'] .rail-item {
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  width: 56px;
-  height: 44px;
-  padding: 3px 1px;
-  color: var(--muted);
-  font-size: 9px;
-}
-
-.app[data-skin='pro'] .rail-item.active {
-  color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: none;
-}
-
-.app[data-skin='pro'] .rail-item.active::before {
-  display: none;
-}
-
-.app[data-skin='pro'] .rail-foot {
-  justify-content: center;
-}
-
-.app[data-skin='pro'] .deskbar {
-  background: var(--surface);
-}
-
-@media (max-width: 1240px) {
-  .app[data-skin='studio'] .deskbar {
-    gap: 7px;
-    padding-right: 10px;
-    padding-left: 12px;
-  }
-
-  .app[data-skin='studio'] .desk-brand span {
-    display: none;
-  }
-
-  .app[data-skin='studio'] .desk-actions {
-    gap: 5px;
-  }
-
-  .app[data-skin='studio'] .account-pill {
-    max-width: 145px;
-  }
-
-  .app[data-skin='studio'] .win-ctrls {
-    padding-left: 5px;
-  }
-}
-
 .loading {
   display: flex;
   flex-direction: column;
@@ -1175,4 +962,263 @@ onBeforeUnmount(() => {
     transform: rotate(360deg);
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   便当花园皮肤（data-skin="bento"）：无侧栏、顶栏圆角胶囊、点阵底
+   颜色全部来自 styles/bento.css 的 --be-* 变量，6 种配色自动跟随。
+   ═══════════════════════════════════════════════════════════════ */
+.app[data-skin='bento'] {
+  flex-direction: column;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--be-dot) 1px, transparent 1.3px);
+  background-size: 22px 22px;
+}
+
+.app[data-skin='bento'] .rail {
+  display: none;
+}
+
+.app[data-skin='bento'] .deskbar {
+  height: 66px;
+  padding: 0 28px;
+  gap: 14px;
+  background: transparent;
+  border-bottom: 0;
+}
+
+.app[data-skin='bento'] .desk-crumb {
+  display: none;
+}
+
+.app[data-skin='bento'] .desk-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+
+.app[data-skin='bento'] .desk-brand svg rect {
+  fill: var(--be-strong);
+}
+
+.app[data-skin='bento'] .desk-brand svg path {
+  fill: var(--be-mark-fg);
+}
+
+.bento-ver {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 99px;
+  border: 1px solid var(--be-border-strong);
+  color: var(--be-muted);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.app[data-skin='bento'] .top-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 10px;
+  padding: 4px;
+  border-radius: 99px;
+  background: var(--be-nav-bg);
+  border: 1px solid var(--be-nav-border);
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-app-region: no-drag;
+}
+
+.app[data-skin='bento'] .top-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.app[data-skin='bento'] .top-nav > a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 31px;
+  padding: 0 15px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--be-nav-fg);
+  white-space: nowrap;
+  transition: background 0.18s var(--ease), color 0.18s var(--ease);
+}
+
+.app[data-skin='bento'] .top-nav > a :deep(svg) {
+  display: none;
+}
+
+.app[data-skin='bento'] .top-nav > a:hover {
+  color: var(--ink);
+  background: var(--be-hover);
+}
+
+.app[data-skin='bento'] .top-nav > a.active {
+  color: var(--be-on-strong);
+  background: var(--be-strong);
+  font-weight: 600;
+}
+
+.app[data-skin='bento'] .top-more {
+  height: 31px;
+  padding: 0 13px;
+  border-radius: 99px;
+  color: var(--be-nav-fg);
+  font-size: 12px;
+}
+
+.app[data-skin='bento'] .top-more:hover,
+.app[data-skin='bento'] .top-more[aria-expanded='true'] {
+  background: var(--be-hover);
+  color: var(--ink);
+}
+
+.app[data-skin='bento'] .top-more :deep(svg) {
+  display: none;
+}
+
+.app[data-skin='bento'] .top-more-menu {
+  top: 40px;
+  border-radius: var(--radius-lg);
+  border-color: var(--be-border);
+  background: var(--be-paper);
+  box-shadow: var(--shadow-3);
+}
+
+.app[data-skin='bento'] .top-more-menu a {
+  border-radius: 99px;
+  color: var(--be-nav-fg);
+}
+
+.app[data-skin='bento'] .top-more-menu a:hover,
+.app[data-skin='bento'] .top-more-menu a.router-link-active {
+  background: var(--be-hover);
+  color: var(--ink);
+}
+
+.app[data-skin='bento'] .desk-actions {
+  margin-left: auto;
+  flex: none;
+  gap: 8px;
+}
+
+.app[data-skin='bento'] .sync-time {
+  display: none;
+}
+
+.app[data-skin='bento'] .skin-control {
+  height: 32px;
+  padding: 0 10px;
+  gap: 5px;
+  border-radius: 99px;
+  border-color: var(--be-border);
+  background: var(--be-paper);
+  color: var(--sub);
+}
+
+.app[data-skin='bento'] .skin-control select {
+  max-width: 126px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.app[data-skin='bento'] .demo-chip {
+  border-radius: 99px;
+  background: var(--be-paper);
+  color: var(--sub);
+}
+
+.app[data-skin='bento'] .account-pill {
+  height: 32px;
+  padding: 0 12px 0 4px;
+  border-radius: 99px;
+  border-color: var(--be-border);
+  background: var(--be-paper);
+}
+
+.app[data-skin='bento'] .pill-avatar {
+  width: 24px;
+  height: 24px;
+  background: var(--be-coral);
+  color: var(--be-tile-ink);
+}
+
+.app[data-skin='bento'] .pill-name {
+  font-weight: 600;
+}
+
+.app[data-skin='bento'] .account-menu {
+  border-radius: var(--radius-lg);
+  border-color: var(--be-border);
+  background: var(--be-paper);
+}
+
+.app[data-skin='bento'] .menu-item {
+  border-radius: 14px;
+}
+
+.app[data-skin='bento'] .btn {
+  height: 32px;
+  border-radius: 99px;
+}
+
+.app[data-skin='bento'] .desk-actions .btn:not(.btn-primary) {
+  background: var(--be-paper);
+  border-color: var(--be-border);
+}
+
+.app[data-skin='bento'] .btn-primary {
+  background: var(--be-strong);
+  border-color: var(--be-strong);
+  color: var(--be-on-strong);
+}
+
+.app[data-skin='bento'] .win-ctrls {
+  border-left-color: var(--be-border);
+}
+
+.app[data-skin='bento'] .win-btn {
+  border-radius: 99px;
+}
+
+.app[data-skin='bento'] .win-btn:hover {
+  background: var(--be-hover);
+  color: var(--ink);
+}
+
+.app[data-skin='bento'] .content-flow {
+  padding: 2px 0 30px;
+}
+
+.app[data-skin='bento'] .content-flow > * {
+  max-width: 1272px;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.app[data-skin='bento'] .content-flow:not(.content-bento) {
+  padding: 10px 24px 38px;
+}
+
+.app[data-skin='bento'] .content-flow:not(.content-bento) > * {
+  max-width: 1224px;
+  padding-left: 0;
+  padding-right: 0;
+}
+
 </style>

@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>账号分析工作台 · Motion Lab · 四套动效方向预览</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-dir="aurora">
+
+<!-- 图标 sprite（全部方向共用） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-dash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h6v6H4zM14 4h6v4h-6zM14 10h6v10h-6zM4 12h6v8H4z"/></g></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="4" y="5" width="12" height="14" rx="2"/><path d="M16 10l4-2.5v9L16 14"/></g></symbol>
+  <symbol id="i-curve" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 19V5M4 19h16"/><path d="M6 15.6c2.6 0 3.4-6.4 5.6-6.4 1.9 0 2.4 3.6 4 3.6 1.4 0 2.1-2.2 3.4-2.2"/></g></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M3 12h3.2l2.3-6 3.4 12 2.4-6H21"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M12 3.4l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.6l-5.2 2.8 1-5.8L3.6 9.5l5.8-.8z"/></symbol>
+  <symbol id="i-weight" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M5 20V11M10 20V5M15 20v-6M20 20V8"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></g><circle cx="12" cy="12" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.2-3 7-7 9-4-2-7-4.8-7-9V6z"/><path d="M9 12l2.2 2.2L15 10"/></g></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5.6A2.6 2.6 0 016.6 3H20v15H6.6A2.6 2.6 0 004 20.6z"/><path d="M4 5.6v15"/></g></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 1.8"/></g></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0113.4-3.6M20 15a8 8 0 01-13.4 3.6"/><path d="M16 3v4h-4M8 21v-4h4"/></g></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M8.5 5.5l10 6.5-10 6.5z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M12 3v3.5M12 17.5V21M3 12h3.5M17.5 12H21M6.2 6.2l2.4 2.4M15.4 15.4l2.4 2.4M17.8 6.2l-2.4 2.4M8.6 15.4l-2.4 2.4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" d="M13 3L5 13h6l-1 8 8-11h-6z"/></symbol>
+</svg>
+
+<main id="stage">
+
+<!-- ═══════════════════════ 01 · AURORA GLASS ═══════════════════════ -->
+<section class="world w-aurora" data-w="aurora" id="w-aurora" aria-label="极光玻璃方向">
+  <div class="au-bg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="au-spot" aria-hidden="true"></div>
+  <div class="au-shell">
+    <aside class="au-side">
+      <div class="au-brand">
+        <span class="au-mark">析</span>
+        <div><b>账号分析</b><small>CREATOR OS</small></div>
+      </div>
+      <nav class="au-nav" aria-label="导航预览">
+        <button type="button" class="on"><svg class="ic"><use href="#i-dash"/></svg>概览</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。"><svg class="ic"><use href="#i-video"/></svg>作品</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。"><svg class="ic"><use href="#i-curve"/></svg>曲线</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。"><svg class="ic"><use href="#i-pulse"/></svg>诊断</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。"><svg class="ic"><use href="#i-star"/></svg>评分</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。"><svg class="ic"><use href="#i-weight"/></svg>权重</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。"><svg class="ic"><use href="#i-target"/></svg>定位</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。"><svg class="ic"><use href="#i-shield"/></svg>合规</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。"><svg class="ic"><use href="#i-book"/></svg>知识</button>
+      </nav>
+      <div class="au-user">
+        <span class="au-avatar">艺</span>
+        <div><b>3D打印小艺</b><small><i></i>已同步 · 39 分钟前</small></div>
+      </div>
+    </aside>
+
+    <div class="au-main">
+      <header class="au-top">
+        <div class="au-crumb"><span>工作台</span><i>/</i><b>概览</b></div>
+        <div class="au-topright">
+          <span class="au-chip"><svg class="ic"><use href="#i-clock"/></svg>近 30 天</span>
+          <button type="button" class="au-sync" data-toast="正在从创作者中心同步数据…"><svg class="ic"><use href="#i-sync"/></svg>同步数据</button>
+          <span class="au-pill-avatar">艺</span>
+        </div>
+      </header>
+
+      <div class="au-hero">
+        <div>
+          <p class="au-eyebrow"><i></i>抖音创作者中心 · 3D 打印垂类</p>
+          <h1>先看数据，<span class="au-grad">再决定下一步。</span></h1>
+          <p class="au-sub">18 条作品 · 中位播放 1.9 万 · 2 秒跳出 40% 刚好卡在参考线上</p>
+        </div>
+        <div class="au-hero-side">
+          <span class="au-ringmini">
+            <svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="19"/><circle class="val" cx="23" cy="23" r="19"/></svg>
+            <b>61</b>
+          </span>
+          <div><small>账号权重</small><strong>平稳 · C</strong></div>
+        </div>
+      </div>
+
+      <div class="au-kpis">
+        <article class="au-kpi">
+          <span class="au-kpi-top"><span class="au-kpi-label">作品数量</span><em>近 30 天</em></span>
+          <strong><span class="au-count" data-count="18">0</span><small> 条</small></strong>
+          <span class="au-kpi-foot">发布 15 条 · 18 条有样本</span>
+        </article>
+        <article class="au-kpi">
+          <span class="au-kpi-top"><span class="au-kpi-label">中位播放</span><em>有效样本</em></span>
+          <strong><span class="au-count" data-count="19000" data-fmt="wan">0</span></strong>
+          <span class="au-kpi-foot"><b class="up">↑ 12.8%</b> 较上周期</span>
+          <svg class="au-spark" viewBox="0 0 96 28" aria-hidden="true"><path d="M1 22 C14 20 20 12 32 15 S50 22 60 12 78 6 95 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </article>
+        <article class="au-kpi">
+          <span class="au-kpi-top"><span class="au-kpi-label">2 秒跳出</span><em>账号均值</em></span>
+          <strong><span class="au-count" data-count="40" data-fmt="int" data-suffix="%">0</span></strong>
+          <span class="au-kpi-foot"><b class="warn">参考线 ≤ 40%</b> 刚好卡线</span>
+          <svg class="au-spark" viewBox="0 0 96 28" aria-hidden="true"><path d="M1 6 C14 8 20 16 32 12 S50 6 60 15 78 20 95 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </article>
+        <article class="au-kpi">
+          <span class="au-kpi-top"><span class="au-kpi-label">5 秒完播</span><em>账号均值</em></span>
+          <strong><span class="au-count" data-count="48" data-fmt="int" data-suffix="%">0</span></strong>
+          <span class="au-kpi-foot"><b class="up">↑ 3.2pt</b> 参考线 ≥ 45%</span>
+          <svg class="au-spark" viewBox="0 0 96 28" aria-hidden="true"><path d="M1 23 C14 22 20 18 32 19 S50 14 60 12 78 8 95 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </article>
+      </div>
+
+      <div class="au-row2">
+        <article class="au-card au-chartpanel">
+          <div class="au-cardhead">
+            <div>
+              <h3>内容趋势</h3>
+              <p class="au-chart-sub" data-au-sub>近 14 天 · 每日播放量</p>
+            </div>
+            <div class="au-seg" data-au-metric role="group" aria-label="切换指标">
+              <button type="button" class="on" data-m="play">播放</button>
+              <button type="button" data-m="exit">2 秒跳出</button>
+              <button type="button" data-m="finish">5 秒完播</button>
+            </div>
+          </div>
+          <div class="au-totalrow">
+            <strong class="au-count" data-au-total data-count="146100">0</strong>
+            <span data-au-unit>次播放</span>
+            <b class="up" data-au-delta>↑ 8.4% 较上周期</b>
+          </div>
+          <div class="au-chartbox" data-au-chart></div>
+          <div class="au-chartfoot">
+            <div class="au-range" data-au-range role="group" aria-label="切换区间">
+              <button type="button" data-r="7">7 天</button>
+              <button type="button" class="on" data-r="14">14 天</button>
+              <button type="button" data-r="30">30 天</button>
+            </div>
+            <span class="au-legend"><i></i>当前指标 · 14 天窗口</span>
+          </div>
+        </article>
+
+        <article class="au-card au-advice">
+          <div class="au-advice-glow" aria-hidden="true"></div>
+          <p class="au-tag">优先建议</p>
+          <h3>把成品画面<br><span>提前到第一帧</span></h3>
+          <p class="au-advice-p">最近 3 条作品的前 2 秒没有给出任何结果。播放最好的那条，开场直接展示了成品。</p>
+          <div class="au-advice-stats">
+            <div><b>62%</b><small>2 秒跳出</small></div>
+            <div><b>22%</b><small>5 秒完播</small></div>
+          </div>
+          <div class="au-advice-acts">
+            <button type="button" class="au-btn au-btn-main" data-open-work="0">查看这条作品<svg class="ic"><use href="#i-arrow"/></svg></button>
+            <button type="button" class="au-btn" data-toast="已标记为「下周处理」">稍后处理</button>
+          </div>
+        </article>
+      </div>
+
+      <div class="au-row3">
+        <article class="au-card au-works">
+          <div class="au-cardhead">
+            <h3>待复盘作品</h3>
+            <button type="button" class="au-link" data-toast="预览稿展开了前 6 条作品；列表里列了优先的 4 条。">查看全部 18 条 →</button>
+          </div>
+          <div class="au-worklist" data-au-works></div>
+        </article>
+        <div class="au-minis">
+          <article class="au-card au-mini au-mini-score">
+            <div class="au-mini-head"><span>月度评分</span><em>2026 / 12</em></div>
+            <div class="au-mini-score-row">
+              <b class="au-count" data-count="65">0</b>
+              <span class="au-badge">C · 待优化号</span>
+            </div>
+            <div class="au-progress"><i style="width:65%"></i></div>
+            <button type="button" class="au-link" data-au-breakdown-toggle>展开四项维度 ↓</button>
+            <div class="au-breakdown" data-au-breakdown>
+              <div><span>流量与留存</span><i><u style="width:62.2%"></u></i><b>24.9 / 40</b></div>
+              <div><span>互动与粘性</span><i><u style="width:94.2%"></u></i><b>17.9 / 19</b></div>
+              <div><span>粉丝与精准</span><i><u style="width:48.5%"></u></i><b>6.3 / 13</b></div>
+              <div><span>健康与运营</span><i><u style="width:45%"></u></i><b>5.4 / 12</b></div>
+            </div>
+          </article>
+          <article class="au-card au-mini">
+            <div class="au-mini-head"><span>定位一致度</span><em>近 10 条</em></div>
+            <div class="au-mini-pos">
+              <span class="au-ringmini small">
+                <svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="19"/><circle class="val" cx="23" cy="23" r="19" style="stroke-dasharray:74 120"/></svg>
+                <b>62%</b>
+              </span>
+              <div><b>垂直度 81%</b><small>选题集中在 3D 打印</small></div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay au-drawer" data-overlay>
+    <div class="au-drawer-card" role="dialog" aria-modal="true" aria-label="作品复盘详情">
+      <button type="button" class="overlay-close au-close" data-close aria-label="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+      <p class="au-tag">作品复盘</p>
+      <h3 data-d-title></h3>
+      <div class="au-d-metrics" data-d-metrics></div>
+      <p class="au-d-advice" data-d-advice></p>
+      <div class="au-advice-acts">
+        <button type="button" class="au-btn au-btn-main" data-toast="演示数据：实际应用里会跳到这条作品的曲线页。">打开曲线<svg class="ic"><use href="#i-arrow"/></svg></button>
+        <button type="button" class="au-btn" data-close>关闭</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════ 02 · BENTO BLOOM ═══════════════════════ -->
+<section class="world w-bento" data-w="bento" id="w-bento" data-palette="lemon" aria-label="便当花园方向">
+  <div class="be-shell">
+    <header class="be-top">
+      <div class="be-brand"><span class="be-mark">析</span><b>账号分析</b><span class="be-ver">BENTO</span></div>
+      <nav class="be-nav" aria-label="导航预览">
+        <button type="button" class="on">概览</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">作品</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">曲线</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">诊断</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">评分</button>
+      </nav>
+      <div class="be-topright">
+        <span class="be-avatar">艺</span>
+        <span class="be-who">3D打印小艺</span>
+        <button type="button" class="be-sync" data-toast="正在同步创作者中心最新数据…">同步数据</button>
+      </div>
+    </header>
+
+    <div class="be-hello">
+      <div class="be-hello-main">
+        <h1>先看数据，再决定下一步<span>.</span></h1>
+        <p>18 条作品 · 中位播放 1.9 万 · 数据 39 分钟前更新</p>
+      </div>
+      <div class="be-palette" data-be-palette role="group" aria-label="切换配色方案">
+        <span class="be-palette-label">配色</span>
+        <button type="button" class="be-pal-btn on" data-pal="lemon" title="柠檬苏打"><i style="--s1:#D8F25E;--s2:#FF9778;--s3:#C9B8FF"></i><span>柠檬苏打</span></button>
+        <button type="button" class="be-pal-btn" data-pal="mint" title="薄荷海盐"><i style="--s1:#9CEBC5;--s2:#FFC08A;--s3:#BCCBFF"></i><span>薄荷海盐</span></button>
+        <button type="button" class="be-pal-btn" data-pal="berry" title="莓果优格"><i style="--s1:#FFB5D0;--s2:#FFA184;--s3:#D8C7FF"></i><span>莓果优格</span></button>
+        <button type="button" class="be-pal-btn" data-pal="caramel" title="焦糖拿铁"><i style="--s1:#F4C66A;--s2:#E8895C;--s3:#BFD5A6"></i><span>焦糖拿铁</span></button>
+        <button type="button" class="be-pal-btn" data-pal="glacier" title="冰川极光"><i style="--s1:#A9D6FF;--s2:#C9BCFF;--s3:#A3E8D8"></i><span>冰川极光</span></button>
+        <button type="button" class="be-pal-btn" data-pal="midnight" title="午夜霓虹（深色）"><i style="--s1:#B8E66A;--s2:#FF9377;--s3:#C2B1FF"></i><span>午夜霓虹</span></button>
+      </div>
+    </div>
+
+    <div class="be-grid">
+      <article class="be-tile be-score" data-tilt>
+        <div class="be-tile-top"><span class="be-kicker">月度评分 · MONTHLY</span><span class="be-chip-dark">2026 · 12</span></div>
+        <div class="be-score-main">
+          <div class="be-score-num"><b class="be-count" data-count="65">0</b><small>/ 100</small></div>
+          <span class="be-grade">C</span>
+        </div>
+        <p class="be-score-sub">待优化号 · 已填 12 / 15 项</p>
+        <div class="be-dims">
+          <div><span>流量与留存</span><i><u style="width:62%"></u></i><b>24.9 / 40</b></div>
+          <div><span>互动与粘性</span><i><u style="width:94%"></u></i><b>17.9 / 19</b></div>
+          <div><span>粉丝与精准</span><i><u style="width:48%"></u></i><b>6.3 / 13</b></div>
+          <div><span>健康与运营</span><i><u style="width:45%"></u></i><b>5.4 / 12</b></div>
+        </div>
+        <div class="be-score-foot"><span>比上月 <b>+4</b> 分</span><button type="button" data-toast="评分明细：15 项指标、4 个维度，完整页会在方向确认后展开。" class="be-ghost-btn">看明细 →</button></div>
+      </article>
+
+      <article class="be-tile be-lime" data-tilt>
+        <div class="be-tile-top"><span class="be-kicker">5 秒完播</span><span class="be-arrow">↗</span></div>
+        <div class="be-big"><b class="be-count" data-count="48">0</b><em>%</em></div>
+        <div class="be-bars" aria-hidden="true"><i style="height:38%"></i><i style="height:46%"></i><i style="height:42%"></i><i style="height:55%"></i><i style="height:62%"></i><i style="height:58%"></i><i style="height:71%"></i><i style="height:84%"></i></div>
+        <p class="be-note">高于参考线 3pt · 连涨 4 天</p>
+      </article>
+
+      <article class="be-tile be-coral" data-tilt>
+        <div class="be-tile-top"><span class="be-kicker">2 秒跳出</span><span class="be-arrow">↘</span></div>
+        <div class="be-big"><b class="be-count" data-count="40">0</b><em>%</em></div>
+        <p class="be-note">参考线 ≤ 40% · 刚好卡线</p>
+        <span class="be-orbit" aria-hidden="true"></span>
+      </article>
+
+      <article class="be-tile be-chart" data-tilt>
+        <div class="be-tile-top">
+          <h3>内容趋势</h3>
+          <div class="be-chips" data-be-metric role="group" aria-label="切换指标">
+            <button type="button" class="on" data-m="play">播放</button>
+            <button type="button" data-m="exit">跳出</button>
+            <button type="button" data-m="finish">完播</button>
+          </div>
+        </div>
+        <div class="be-chart-sum"><strong data-be-total>14.6 万</strong><span data-be-delta>↑ 8.4% 较上周期 · 近 14 天</span></div>
+        <div class="be-chart-host" data-be-chart></div>
+      </article>
+
+      <article class="be-tile be-works" data-tilt>
+        <div class="be-tile-top">
+          <h3>待复盘作品</h3>
+          <div class="be-chips dark" data-be-filter role="group" aria-label="筛选作品">
+            <button type="button" class="on" data-f="all">全部</button>
+            <button type="button" data-f="bad">需复盘</button>
+            <button type="button" data-f="good">稳定</button>
+          </div>
+        </div>
+        <div class="be-rows" data-be-works></div>
+      </article>
+
+      <article class="be-tile be-advice" data-tilt>
+        <span class="be-kicker">优先建议</span>
+        <h3>把成品画面，<br>提前到第一帧。</h3>
+        <p>最近 3 条作品的前 2 秒没有给出任何结果。播放最好的那条，开场直接展示了成品。</p>
+        <button type="button" class="be-cta" data-open-work="0">查看这条作品 <span>→</span></button>
+      </article>
+
+      <article class="be-tile be-mini" data-tilt>
+        <span class="be-kicker">账号底子</span>
+        <div class="be-mini-row">
+          <div><b>61</b><span>账号权重</span></div>
+          <div><b>62%</b><span>定位一致度</span></div>
+          <button type="button" class="be-round-btn" data-toast="权重与定位的完整诊断会在相应页面展开。" aria-label="查看账号底子明细">→</button>
+        </div>
+      </article>
+    </div>
+
+    <div class="be-marquee" aria-hidden="true">
+      <div class="be-marquee-track">
+        <div class="be-marq-g"><span>★ 把成品放到第一帧</span><span>5 秒完播 48%</span><span>✦ 2 秒跳出 40% 卡线</span><span>3 条作品待复盘</span><span>✓ 违规 0 次</span><span>本月发布 15 条</span></div>
+        <div class="be-marq-g"><span>★ 把成品放到第一帧</span><span>5 秒完播 48%</span><span>✦ 2 秒跳出 40% 卡线</span><span>3 条作品待复盘</span><span>✓ 违规 0 次</span><span>本月发布 15 条</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay be-modal" data-overlay>
+    <div class="be-modal-card" role="dialog" aria-modal="true" aria-label="作品复盘详情">
+      <button type="button" class="overlay-close be-close" data-close aria-label="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+      <p class="be-kicker">作品复盘</p>
+      <h3 data-be-title></h3>
+      <div class="be-modal-metrics" data-be-metrics></div>
+      <p class="be-modal-advice" data-be-advice></p>
+      <div class="be-modal-acts">
+        <button type="button" class="be-cta" data-toast="演示数据：实际应用里会跳到这条作品的曲线页。">打开曲线 <span>→</span></button>
+        <button type="button" class="be-ghost-btn" data-close>关闭</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════ 03 · PAPER MOTION ═══════════════════════ -->
+<section class="world w-paper" data-w="paper" id="w-paper" aria-label="纸上微动方向">
+  <div class="pa-grain" aria-hidden="true"></div>
+  <div class="pa-shell">
+    <header class="pa-head">
+      <div class="pa-brand"><span class="pa-seal">析</span><span>账号分析工作台</span><small>MONTHLY BRIEF</small></div>
+      <nav class="pa-nav" aria-label="导航预览">
+        <button type="button" class="on">概览</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">作品</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">曲线</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">诊断</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">评分</button>
+      </nav>
+      <div class="pa-headright"><span>第 18 期</span><button type="button" class="pa-sync" data-toast="正在更新本期数据…"><i>↻</i>同步数据</button></div>
+    </header>
+    <div class="pa-toprule"></div>
+
+    <section class="pa-hero">
+      <div class="pa-hero-main">
+        <p class="pa-kicker">创作者月度简报 · 3D 打印垂类 · 近 30 天</p>
+        <h1 class="pa-h1">
+          <span class="pa-line"><span>先看数据，</span></span>
+          <span class="pa-line"><span>再决定下一步。</span></span>
+        </h1>
+        <p class="pa-lede">18 条作品，中位播放 1.9 万。播放不是问题，问题是刷到的人常常没等到第 2 秒。</p>
+        <div class="pa-hero-btns">
+          <button type="button" class="pa-link-btn" data-pa-scroll>读本期重点 <i>↓</i></button>
+          <span class="pa-meta">数据截至 39 分钟前</span>
+        </div>
+      </div>
+      <div class="pa-hero-side">
+        <div class="pa-stamp" aria-hidden="true">
+          <svg viewBox="0 0 140 140">
+            <defs><path id="paCircle" d="M70,70 m-52,0 a52,52 0 1,1 104,0 a52,52 0 1,1 -104,0"/></defs>
+            <text><textPath href="#paCircle">账号分析工作台 · 第 18 期 · 近 30 天 · ACCOUNT BRIEF · </textPath></text>
+          </svg>
+          <b>析</b>
+        </div>
+      </div>
+    </section>
+
+    <section class="pa-ledger">
+      <div class="pa-cell"><small>作品数量</small><b class="pa-num"><span class="pa-count" data-count="18">0</span></b><span>近 30 天发布 15 条</span></div>
+      <div class="pa-cell"><small>中位播放</small><b class="pa-num"><span class="pa-count" data-count="19000" data-fmt="wan">0</span></b><span>18 条作品里取中位</span></div>
+      <div class="pa-cell"><small>2 秒跳出</small><b class="pa-num"><span class="pa-count" data-count="40" data-suffix="%">0</span></b><span>参考线 ≤ 40%</span></div>
+      <div class="pa-cell"><small>5 秒完播</small><b class="pa-num"><span class="pa-count" data-count="48" data-suffix="%">0</span></b><span>参考线 ≥ 45%</span></div>
+    </section>
+
+    <div class="pa-body">
+      <section class="pa-trend" id="pa-trend">
+        <header class="pa-sec-head">
+          <span class="pa-no">01</span><h2>本月趋势</h2>
+          <div class="pa-texttabs" data-pa-metric role="group" aria-label="切换指标">
+            <button type="button" class="on" data-m="play">播放</button>
+            <button type="button" data-m="exit">2 秒跳出</button>
+            <button type="button" data-m="finish">5 秒完播</button>
+          </div>
+        </header>
+        <div class="pa-sum"><b data-pa-total>146,100</b><span data-pa-unit>次播放</span><em data-pa-delta>↑ 8.4% 较上周期</em></div>
+        <div class="pa-chart" data-pa-chart></div>
+        <p class="pa-foot-note">读法：每天一个点，点的高低只和本账号的历史比。播放看规模，跳出看开头，完播看节奏。</p>
+      </section>
+
+      <aside class="pa-aside">
+        <section class="pa-advice">
+          <header class="pa-sec-head"><span class="pa-no">02</span><h2>优先建议</h2></header>
+          <p class="pa-quote">“把成品画面，<br>提前到第一帧。”</p>
+          <p class="pa-advice-body">最近 3 条作品的前 2 秒没有给出任何结果。播放最好的那条，开场直接展示了成品。</p>
+          <button type="button" class="pa-link-btn" data-open-work="0">打开这条作品 <i>→</i></button>
+        </section>
+        <section class="pa-todo">
+          <h3>本月三件事</h3>
+          <button type="button" class="pa-check" data-check><span class="pa-box"></span><span class="pa-txt">把成品放到第一帧</span></button>
+          <button type="button" class="pa-check" data-check><span class="pa-box"></span><span class="pa-txt">用同一版中段素材剪一条 30 秒版</span></button>
+          <button type="button" class="pa-check on" data-check><span class="pa-box"></span><span class="pa-txt">发完 24 小时只对比 2 秒跳出</span></button>
+        </section>
+      </aside>
+    </div>
+
+    <section class="pa-works">
+      <header class="pa-sec-head">
+        <span class="pa-no">03</span><h2>待复盘作品</h2>
+        <div class="pa-arrows">
+          <button type="button" data-pa-prev aria-label="上一组">←</button>
+          <button type="button" data-pa-next aria-label="下一组">→</button>
+        </div>
+      </header>
+      <div class="pa-track" data-pa-track></div>
+    </section>
+
+    <footer class="pa-foot">
+      <span>账号分析工作台 · 纸上微动 · 预览稿</span>
+      <span>演示数据 · 2026 年 12 月</span>
+      <span>18</span>
+    </footer>
+  </div>
+
+  <div class="overlay pa-modal" data-overlay>
+    <div class="pa-modal-card" role="dialog" aria-modal="true" aria-label="作品复盘详情">
+      <button type="button" class="overlay-close pa-close" data-close aria-label="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+      <p class="pa-kicker">作品复盘 · <span data-pa-date></span></p>
+      <h2 data-pa-title></h2>
+      <div class="pa-modal-metrics" data-pa-metrics></div>
+      <p class="pa-advice-body" data-pa-advice></p>
+      <div class="pa-modal-acts">
+        <button type="button" class="pa-solid-btn" data-toast="演示数据：实际应用里会跳到这条作品的曲线页。">打开曲线 →</button>
+        <button type="button" class="pa-link-btn" data-close>关闭</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════ 04 · NEON LEDGER ═══════════════════════ -->
+<section class="world w-neon" data-w="neon" id="w-neon" aria-label="荧光台账方向">
+  <div class="ne-grid" aria-hidden="true"></div>
+  <div class="ne-ticker" aria-hidden="true">
+    <div class="ne-ticker-track">
+      <div class="ne-tick-g"><span><i>●</i>LIVE</span><span>作品 <b>18</b></span><span>中位播放 <b>1.9 万</b></span><span>2 秒跳出 <b>40%</b></span><span>5 秒完播 <b>48%</b></span><span>权重 <b>61</b></span><span>月度评分 <b>65</b></span><span>待复盘 <b>3</b> 条</span><span>违规 <b>0</b></span></div>
+      <div class="ne-tick-g"><span><i>●</i>LIVE</span><span>作品 <b>18</b></span><span>中位播放 <b>1.9 万</b></span><span>2 秒跳出 <b>40%</b></span><span>5 秒完播 <b>48%</b></span><span>权重 <b>61</b></span><span>月度评分 <b>65</b></span><span>待复盘 <b>3</b> 条</span><span>违规 <b>0</b></span></div>
+    </div>
+  </div>
+
+  <div class="ne-shell">
+    <header class="ne-top">
+      <div class="ne-brand"><span class="ne-mark">AA</span><span>账号分析工作台</span><em>// RUNTIME</em></div>
+      <nav class="ne-nav" aria-label="导航预览">
+        <button type="button" class="on"><i>[</i>概览<i>]</i></button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">作品</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">曲线</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">诊断</button>
+        <button type="button" data-toast="这是一套概览页方向稿：其余页面会在方向确认后展开。">评分</button>
+      </nav>
+      <div class="ne-topright">
+        <span class="ne-live"><i></i>ONLINE</span>
+        <span class="ne-avatar">艺</span>
+        <button type="button" class="ne-sync" data-toast="同步任务已排队…">SYNC</button>
+      </div>
+    </header>
+
+    <div class="ne-cols">
+      <main class="ne-main">
+        <div class="ne-headline">
+          <h1>OVERVIEW<span>／ 概览</span></h1>
+          <p>18 条作品 · 近 30 天 · 数据 39 分钟前同步 · <b>3D 打印垂类</b></p>
+        </div>
+
+        <div class="ne-stats">
+          <div class="ne-stat"><span>作品数量 / WORKS</span><b><span class="ne-count" data-count="18">0</span></b><em>近 30 天发布 15 条</em></div>
+          <div class="ne-stat"><span>中位播放 / MEDIAN</span><b><span class="ne-count" data-count="19000" data-fmt="wan">0</span></b><em>18 条作品里取中位</em></div>
+          <div class="ne-stat"><span>2 秒跳出 / EXIT 2S</span><b class="ne-warn"><span class="ne-count" data-count="40" data-suffix="%">0</span></b><em>参考线 ≤ 40% · 卡线</em></div>
+          <div class="ne-stat"><span>5 秒完播 / FINISH 5S</span><b class="ne-good"><span class="ne-count" data-count="48" data-suffix="%">0</span></b><em>参考线 ≥ 45%</em></div>
+        </div>
+
+        <section class="ne-panel ne-chartpanel">
+          <div class="ne-panelhead">
+            <div><h3>播放量走势</h3><p data-ne-sub>近 14 天 · 每日播放</p></div>
+            <div class="ne-tabs" data-ne-metric role="group" aria-label="切换指标">
+              <button type="button" class="on" data-m="play">播放</button>
+              <button type="button" data-m="exit">2 秒跳出</button>
+              <button type="button" data-m="finish">5 秒完播</button>
+            </div>
+          </div>
+          <div class="ne-chartwrap"><div class="ne-chart-host" data-ne-chart></div></div>
+          <div class="ne-chartfoot">
+            <span class="ne-total" data-ne-total>14.6 万次播放</span>
+            <span class="ne-delta" data-ne-delta>↑ 8.4% 较上周期</span>
+            <span class="ne-hint">移动光标查看每日数值</span>
+          </div>
+        </section>
+
+        <section class="ne-panel ne-workspanel">
+          <div class="ne-panelhead">
+            <div><h3>待复盘作品</h3><p>按优先级排序 · click 一行看详情</p></div>
+            <button type="button" class="ne-linkbtn" data-toast="预览稿只展开了前 6 条作品，共 18 条。">全部 18 条 →</button>
+          </div>
+          <div class="ne-thead"><span>#</span><span>作品</span><span>播放</span><span>2 秒跳出</span><span>5 秒完播</span><span>状态</span></div>
+          <div class="ne-rows" data-ne-rows></div>
+        </section>
+      </main>
+
+      <aside class="ne-side">
+        <section class="ne-signal">
+          <div class="ne-signal-top"><i></i>SIGNAL / 优先处理</div>
+          <h2>把成品画面<br>提前到第一帧</h2>
+          <p>最近 3 条作品前 2 秒没有任何结果。播放最好的那条，开场直接展示了成品。</p>
+          <div class="ne-signal-nums"><div><b>62%</b><small>2 秒跳出</small></div><div><b>22%</b><small>5 秒完播</small></div></div>
+          <button type="button" class="ne-cta" data-open-work="0">打开作品 <span>→</span></button>
+        </section>
+
+        <section class="ne-panel ne-scorepanel">
+          <div class="ne-scorehead"><span>MONTHLY SCORE</span><b>2026 / 12</b></div>
+          <div class="ne-score-main">
+            <div class="ne-ring"><b class="ne-count" data-count="65">0</b><small>/100</small></div>
+            <div class="ne-score-grade"><strong>C</strong><span>待优化号</span><i>已填 12 / 15 项</i></div>
+          </div>
+          <div class="ne-dims">
+            <div><span>流量与留存</span><i><u style="width:62%"></u></i><b>24.9/40</b></div>
+            <div><span>互动与粘性</span><i><u style="width:94%"></u></i><b>17.9/19</b></div>
+            <div><span>粉丝与精准</span><i><u style="width:48%"></u></i><b>6.3/13</b></div>
+            <div><span>健康与运营</span><i><u style="width:45%"></u></i><b>5.4/12</b></div>
+          </div>
+        </section>
+
+        <section class="ne-triple">
+          <div><span>WEIGHT</span><b>61</b><em>账号权重</em></div>
+          <div><span>ALIGN</span><b>62%</b><em>定位一致度</em></div>
+          <div><span>RISK</span><b>0</b><em>违规次数</em></div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="ne-foot">
+      <span><i></i>本地数据已同步</span><span>预览稿 · 演示数据</span><span>v0.13.0-design</span>
+    </footer>
+  </div>
+
+  <div class="overlay ne-drawer" data-overlay>
+    <div class="ne-drawer-card" role="dialog" aria-modal="true" aria-label="作品复盘详情">
+      <button type="button" class="overlay-close ne-close" data-close aria-label="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+      <div class="ne-drawer-kicker"><i></i>WORK DETAIL <span data-ne-d-date></span></div>
+      <h3 data-ne-d-title></h3>
+      <div class="ne-d-metrics" data-ne-d-metrics></div>
+      <p class="ne-d-advice" data-ne-d-advice></p>
+      <div class="ne-drawer-acts">
+        <button type="button" class="ne-cta" data-toast="演示数据：实际应用里会跳到这条作品的曲线页。">打开曲线 <span>→</span></button>
+        <button type="button" class="ne-linkbtn" data-close>关闭</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- 设计评审切换条 -->
+<div class="labbar" role="tablist" aria-label="切换设计方向">
+  <span class="lab-tag">MOTION LAB</span>
+  <button type="button" class="lab-btn on" data-dir="aurora"><i class="dot-au"></i>极光玻璃</button>
+  <button type="button" class="lab-btn" data-dir="bento"><i class="dot-be"></i>便当花园</button>
+  <button type="button" class="lab-btn" data-dir="paper"><i class="dot-pa"></i>纸上微动</button>
+  <button type="button" class="lab-btn" data-dir="neon"><i class="dot-ne"></i>荧光台账</button>
+  <span class="lab-hint">← → 切换方向 · 图表标签 / 作品行 / 筛选都可点</span>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
