@@ -979,6 +979,8 @@ onBeforeUnmount(() => {
 }
 
 .app[data-skin='bento'] .deskbar {
+  position: relative;
+  z-index: 30;
   height: 66px;
   padding: 0 28px;
   gap: 14px;
@@ -1035,8 +1037,8 @@ onBeforeUnmount(() => {
   border: 1px solid var(--be-nav-border);
   flex: 0 1 auto;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+  /* 不能设 overflow:auto：「更多」的下拉菜单是定位在导航条里的子元素，会被裁掉看不见 */
+  overflow: visible;
   -webkit-app-region: no-drag;
 }
 
