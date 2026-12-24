@@ -380,6 +380,9 @@ onBeforeUnmount(() => {
 .main {
   flex: 1;
   min-width: 0;
+  /* 列方向 flex 子项默认 min-height:auto 会被内容撑高，.content-flow 就失去滚动空间；
+     必须显式归零，滚动才交给内容区自己 */
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
