@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import RollNumber from './RollNumber.vue'
 
 const props = withDefaults(defineProps<{ value: number; max?: number; size?: number; label?: string; caption?: string }>(), {
   max: 100,
@@ -39,7 +40,7 @@ const color = computed(() => {
       />
     </svg>
     <div class="center" :style="{ height: size + 'px' }">
-      <span class="num value">{{ Math.round(value) }}</span>
+      <span class="num value"><RollNumber :value="Math.round(value)" roll-in /></span>
       <span class="t-tiny label">{{ label }}</span>
     </div>
     <p v-if="caption" class="t-tiny caption">{{ caption }}</p>

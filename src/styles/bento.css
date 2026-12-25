@@ -688,7 +688,8 @@ html[data-skin='bento'][data-palette='midnight'] {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  margin-top: 12px;
+  /* 滚动数字（number-flow）自带上下留白，这里收一点，别把卡片内容往下顶 */
+  margin-top: 2px;
 }
 
 .be-score-num {
@@ -2256,4 +2257,21 @@ html[data-skin='bento'] .drop-row {
   html[data-skin='bento'] .app[data-skin='bento'] .skin-control select {
     max-width: 96px;
   }
+}
+
+/* ---------- 数字滚动（@number-flow/vue） ----------
+   只在数值变化时滚：换作品、切趋势指标、同步回填。等宽数字，宽度变化由库平滑处理。 */
+html[data-skin='bento'] .roll {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: inherit;
+}
+
+html[data-skin='bento'] .roll-empty {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 同步按钮 loading 时宽度锁死：避免「同步数据」↔「同步中」切换把顶栏挤动 */
+.app[data-skin='bento'] .desk-actions .sync-btn {
+  min-width: 104px;
+  justify-content: center;
 }

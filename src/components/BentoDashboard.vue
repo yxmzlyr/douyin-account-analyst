@@ -7,6 +7,7 @@ import { appState } from '../composables/useApp'
 import { api } from '../api'
 import { BENTO_PALETTES, bentoTone, setSkin, skin } from '../state/skin'
 import { videosUi } from '../state/videosUi'
+import RollNumber, { type RollKind } from './RollNumber.vue'
 
 /**
  * 便当花园 · 概览（Bento Bloom 0.13.0 起为默认皮肤的首页）
@@ -30,9 +31,6 @@ function wan(v: number): string {
 }
 function pct0(v: number | null): string {
   return v === null ? '—' : `${Math.round(v * 100)}%`
-}
-function pct1(v: number | null): string {
-  return v === null ? '—' : `${(v * 100).toFixed(1)}%`
 }
 function avg(list: (number | null)[]): number | null {
   const ok = list.filter((x): x is number => x !== null && Number.isFinite(x))
@@ -242,12 +240,12 @@ const chart = computed(() => {
   return { w, h, padL, padR, padT, padB, baseY, linePaths, areaPaths, labels, dots }
 })
 
-const chartSummary = computed<{ main: string; sub: string }>(() => {
+const chartSummary = computed<{ value: number | null; kind: RollKind; sub: string }>(() => {
   const days = trendDays.value
-  if (!days.length) return { main: '—', sub: '暂无数据' }
+  const hasData = videos.value.length > 0
   if (metric.value === 'play') {
     const total = days.reduce((s, d) => s + d.play, 0)
-    return { main: wan(total), sub: '近 14 天发布的作品累计播放' }
+    return { value: hasData ? total : null, kind: 'compact', sub: '近 14 天发布的作品累计播放' }
   }
   const key = metric.value
   let wSum = 0
@@ -264,7 +262,8 @@ const chartSummary = computed<{ main: string; sub: string }>(() => {
   }
   const mean = wPlay > 0 ? wSum / wPlay : values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
   return {
-    main: pct1(mean),
+    value: mean,
+    kind: 'pct1',
     sub: key === 'exit' ? '近 14 天 · 2 秒跳出均值（按播放加权）' : '近 14 天 · 5 秒完播均值（按播放加权）'
   }
 })
@@ -505,7 +504,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="be-score-main">
           <div class="be-score-num">
-            <b>{{ scoreReady && score ? Math.round(score.scaled) : '—' }}</b>
+            <b><RollNumber :value="scoreReady && score ? Math.round(score.scaled) : null" roll-in /></b>
             <small>/ 100</small>
           </div>
           <span class="be-grade">{{ scoreReady && score ? score.grade.grade : '–' }}</span>
@@ -532,7 +531,7 @@ onBeforeUnmount(() => {
           <span class="be-arrow">↗</span>
         </div>
         <div class="be-big">
-          <b>{{ avgFinish === null ? '—' : Math.round(avgFinish * 100) }}</b>
+          <b><RollNumber :value="avgFinish === null ? null : Math.round(avgFinish * 100)" roll-in /></b>
           <em v-if="avgFinish !== null">%</em>
         </div>
         <div class="be-bars" aria-hidden="true">
@@ -550,7 +549,7 @@ onBeforeUnmount(() => {
           <span class="be-arrow">↘</span>
         </div>
         <div class="be-big">
-          <b>{{ avgExit === null ? '—' : Math.round(avgExit * 100) }}</b>
+          <b><RollNumber :value="avgExit === null ? null : Math.round(avgExit * 100)" roll-in /></b>
           <em v-if="avgExit !== null">%</em>
         </div>
         <p class="be-note">
@@ -576,7 +575,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="be-chart-sum">
-          <strong>{{ chartSummary.main }}</strong>
+          <strong><RollNumber :value="chartSummary.value" :kind="chartSummary.kind" /></strong>
           <span>{{ chartSummary.sub }}</span>
         </div>
         <div ref="chartHost" class="be-chart-host">

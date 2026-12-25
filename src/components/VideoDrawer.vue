@@ -9,6 +9,7 @@ import { videosUi } from '../state/videosUi'
 import { pct, num, duration, pubTime, dateTime, timeUncertain } from '../utils/format'
 import Icon from './Icon.vue'
 import FunnelBars from './FunnelBars.vue'
+import RollNumber, { type RollKind } from './RollNumber.vue'
 
 const props = withDefaults(defineProps<{ videoId: string | null; inline?: boolean; backLabel?: string }>(), {
   inline: false,
@@ -132,24 +133,21 @@ const pubInfo = computed(() => {
 const stats = computed(() => {
   const m = detail.value?.video.metrics
   if (!m) return []
+  // 原始数值 + 格式，交给 RollNumber 滚：切换作品时八格数字从旧值滚到新值
+  const likeRateRaw = m.playCount ? m.likeCount / m.playCount : null
+  const engageSum = m.likeCount + m.commentCount + m.shareCount + m.collectCount
+  const interactRaw = m.playCount && engageSum / m.playCount <= 1 ? engageSum / m.playCount : null
   return [
-    { label: '播放', value: num(m.playCount), note: '' },
-    { label: '点赞', value: num(m.likeCount), note: '' },
-    { label: '赞播比', value: likeRate(), note: '' },
-    { label: '2 秒跳出', value: pct(m.exit2s, 1), note: m.exit2s === null ? '次日回填' : '' },
-    { label: '5 秒完播', value: pct(m.finish5s, 1), note: m.finish5s === null ? '次日回填' : '' },
-    { label: '完播率', value: pct(m.finishRate, 1), note: m.finishRate === null ? '未采集' : '' },
-    { label: '平均播放', value: m.avgPlaySec === null ? '—' : `${m.avgPlaySec.toFixed(1)}s`, note: m.avgPlaySec === null ? '未采集' : '' },
-    { label: '互动率', value: interact(), note: '' }
+    { label: '播放', raw: m.playCount, kind: 'compact' as RollKind, note: '' },
+    { label: '点赞', raw: m.likeCount, kind: 'compact' as RollKind, note: '' },
+    { label: '赞播比', raw: likeRateRaw, kind: 'pct2' as RollKind, note: '' },
+    { label: '2 秒跳出', raw: m.exit2s, kind: 'pct1' as RollKind, note: m.exit2s === null ? '次日回填' : '' },
+    { label: '5 秒完播', raw: m.finish5s, kind: 'pct1' as RollKind, note: m.finish5s === null ? '次日回填' : '' },
+    { label: '完播率', raw: m.finishRate, kind: 'pct1' as RollKind, note: m.finishRate === null ? '未采集' : '' },
+    { label: '平均播放', raw: m.avgPlaySec, kind: 'sec1' as RollKind, note: m.avgPlaySec === null ? '未采集' : '' },
+    { label: '互动率', raw: interactRaw, kind: 'pct2' as RollKind, note: '' }
   ]
 })
-
-/** 赞播比 = 点赞 ÷ 播放；播放为 0 时无意义，直接给横线 */
-function likeRate(): string {
-  const m = detail.value?.video.metrics
-  if (!m || !m.playCount) return '—'
-  return pct(m.likeCount / m.playCount, 2)
-}
 
 /**
  * 观众参与度四率：全部由本地已有的累计量相除得出，不需要额外接口。
@@ -166,14 +164,6 @@ const engage = computed(() => {
     { label: '收藏率', value: pct(m.collectCount / play, 2), raw: m.collectCount }
   ]
 })
-
-function interact(): string {
-  const m = detail.value?.video.metrics
-  if (!m || !m.playCount) return '—'
-  const sum = m.likeCount + m.commentCount + m.shareCount + m.collectCount
-  const rate = sum / m.playCount
-  return rate > 1 ? '—' : pct(rate, 2)
-}
 
 /** 建议一律来自真实诊断结果；没有就明说没有 */
 const actions = computed(() => detail.value?.funnel.primary.actions ?? [])
@@ -281,7 +271,7 @@ defineExpose({ flush, reset, saveNotes, discardNotes, focusNotes })
             <div class="stats">
               <div v-for="s in stats" :key="s.label" class="stat">
                 <span class="stat-label">{{ s.label }}</span>
-                <span class="stat-value mono">{{ s.value }}</span>
+                <span class="stat-value mono"><RollNumber :value="s.raw" :kind="s.kind" /></span>
                 <span v-if="s.note" class="stat-note">{{ s.note }}</span>
               </div>
             </div>

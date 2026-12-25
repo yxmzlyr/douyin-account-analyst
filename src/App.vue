@@ -298,7 +298,7 @@ onBeforeUnmount(() => {
           </div>
 
           <span class="sync-time">{{ fmtTime(lastSync) }}</span>
-          <button class="btn btn-sm" :disabled="appState.syncing" @click="doSync">
+          <button class="btn btn-sm sync-btn" :disabled="appState.syncing" @click="doSync">
             <Icon name="sync" :size="13" :class="{ spin: appState.syncing }" />
             {{ appState.syncing ? '同步中' : '同步数据' }}
           </button>

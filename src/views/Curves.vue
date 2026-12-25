@@ -12,6 +12,7 @@ import { confidenceLabel, describeReadout } from '@shared/core/readout'
 import Icon from '../components/Icon.vue'
 import CurveChart from '../components/CurveChart.vue'
 import ShotInput from '../components/ShotInput.vue'
+import RollNumber, { type RollKind } from '../components/RollNumber.vue'
 import type { CurveSeries } from '../components/curve'
 
 /**
@@ -297,15 +298,16 @@ function dropPct(v: number): string {
 const stats = computed(() => {
   const m = video.value?.metrics
   if (!m) return []
+  // 原始数值 + 格式，交给 RollNumber 滚：换作品时八格数字从旧值滚到新值
   return [
-    { label: '播放量', value: num(m.playCount), tone: '' },
-    { label: '点赞', value: num(m.likeCount), tone: '' },
-    { label: '评论', value: num(m.commentCount), tone: '' },
-    { label: '分享', value: num(m.shareCount), tone: '' },
-    { label: '2 秒跳出率', value: pct(m.exit2s, 1), tone: 'bad' },
-    { label: '5 秒完播率', value: pct(m.finish5s, 1), tone: 'good' },
-    { label: '完播率', value: pct(m.finishRate, 1), tone: '' },
-    { label: '平均播放', value: m.avgPlaySec === null ? '—' : `${m.avgPlaySec.toFixed(1)}s`, tone: '' }
+    { label: '播放量', raw: m.playCount, kind: 'compact' as RollKind, tone: '' },
+    { label: '点赞', raw: m.likeCount, kind: 'compact' as RollKind, tone: '' },
+    { label: '评论', raw: m.commentCount, kind: 'compact' as RollKind, tone: '' },
+    { label: '分享', raw: m.shareCount, kind: 'compact' as RollKind, tone: '' },
+    { label: '2 秒跳出率', raw: m.exit2s, kind: 'pct1' as RollKind, tone: 'bad' },
+    { label: '5 秒完播率', raw: m.finish5s, kind: 'pct1' as RollKind, tone: 'good' },
+    { label: '完播率', raw: m.finishRate, kind: 'pct1' as RollKind, tone: '' },
+    { label: '平均播放', raw: m.avgPlaySec, kind: 'sec1' as RollKind, tone: '' }
   ]
 })
 
@@ -532,7 +534,7 @@ const KIND_NAME: Record<ShotKind, string> = {
         <div class="stat-grid">
           <div v-for="s in stats" :key="s.label" class="stat">
             <span class="stat-label">{{ s.label }}</span>
-            <b class="stat-value" :class="s.tone">{{ s.value }}</b>
+            <b class="stat-value" :class="s.tone"><RollNumber :value="s.raw" :kind="s.kind" /></b>
           </div>
         </div>
       </section>
